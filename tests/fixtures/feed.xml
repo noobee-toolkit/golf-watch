@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<feed xmlns:yt="http://www.youtube.com/xml/schemas/2015" xmlns:media="http://search.yahoo.com/mrss/" xmlns="http://www.w3.org/2005/Atom">
+ <title>Peter Finch Golf</title>
+ <entry>
+  <id>yt:video:abcdefghijk</id>
+  <yt:videoId>abcdefghijk</yt:videoId>
+  <yt:channelId>UCabc123</yt:channelId>
+  <title>Rick Shiels VS Peter Finch | Part 1</title>
+  <author><name>Peter Finch Golf</name></author>
+  <published>2026-12-10T17:00:00+00:00</published>
+  <media:group><media:description>Part 2 is here https://youtu.be/bcdefghijkl next week</media:description></media:group>
+ </entry>
+</feed>

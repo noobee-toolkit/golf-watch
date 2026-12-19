@@ -1,0 +1,19 @@
+{
+  "_note": "Starting lists only. Add players, aliases (misspellings heard in transcripts) and universes here, then run: python -m gw seed",
+  "universes": ["YGT (Your Golf Tour)", "Internet Invitational", "Bob Does Sports"],
+  "people": [
+    {"name": "Peter Finch", "aliases": ["Finchy", "Finch"]},
+    {"name": "Rick Shiels", "aliases": ["Rick Shields"]},
+    "Sean Walsh",
+    "Ron Chopper",
+    {"name": "Luke Kwon", "aliases": ["Kwon"]},
+    {"name": "Ryan Ruffels", "aliases": ["Ruffels"]},
+    {"name": "Grant Horvat", "aliases": ["Horvat"]},
+    "Wesley Bryan",
+    "George Bryan",
+    {"name": "Brad Dalke", "aliases": ["Dalke"]},
+    "Micah Morris",
+    {"name": "Bryson DeChambeau", "aliases": ["Bryson"]},
+    "Sergio Garcia"
+  ]
+}
