@@ -58,7 +58,7 @@ def backfill(s: Session, max_per_channel: int = 300) -> int:
     return total
 
 
-def fill_details(s: Session, limit: int = 2000) -> int:
+def fill_details(s: Session, limit: int = 20000) -> int:
     """Durations and full descriptions for videos that lack them."""
     client = httpx.Client(timeout=30)
     ids = list(s.scalars(select(Video.id).where(Video.duration_s.is_(None)).limit(limit)))

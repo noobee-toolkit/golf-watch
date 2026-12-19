@@ -120,11 +120,26 @@ def main(argv: list[str]) -> int:
                     "courses": courses.link_courses(s), "products": products.link_products(s),
                     "lessons": lessons.tag_lessons(s)}
 
-        last = {"fetch": 0, "sponsors": 0, "stitch": 0}
+        def _extract(s):
+            import httpx as _h
+            from .extract import extract_video
+            try:
+                _h.get(db.config.OLLAMA_URL + "/api/tags", timeout=3).raise_for_status()
+            except Exception:
+                return "Ollama not running; skipped"
+            todo = list(s.scalars(select(Video).where(Video.extracted_at.is_(None),
+                                                      Video.kind.in_(["match", "multipart", "event_episode", "break_x"]))
+                                  .order_by(Video.published.desc()).limit(10)))
+            for v in todo:
+                extract_video(s, v)
+                s.commit()
+            return f"{len(todo)} videos read"
+
+        last = {"fetch": 0, "sponsors": 0, "stitch": 0, "extract": 0}
         while True:
             now = time.time()
             for job, every, fn in (("fetch", 1200, pipeline.fetch_feeds), ("sponsors", 3600, pipeline.refresh_sponsor_segments),
-                                   ("stitch", 86400, _daily)):
+                                   ("stitch", 86400, _daily), ("extract", 21600, _extract)):
                 if now - last[job] >= every:
                     try:
                         with db.session() as s:
