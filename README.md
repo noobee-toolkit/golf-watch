@@ -61,13 +61,16 @@ python -m gw extract 20     # 20 most recent matches/events
 
 | Iteration | State |
 | --- | --- |
-| 0 Foundations | Done: data model, research import, channel resolver, seeds |
-| 1 Calm feed | Done: feeds, back catalogue, durations, SponsorBlock, video types, spoiler masking, player with resume and skipping |
+| 0 Foundations | Done: data model, research import, channel resolver, seeds (players, universes, UK and tour channels) |
+| 1 Calm feed | Done: feeds, back catalogue, durations, SponsorBlock, video types, spoiler masking, player with resume and skipping, UK creators filter |
 | 2 TV | Done in the web app (layout + remote). A native Android TV wrapper is optional later |
-| 3 People and groupings | Done: player tagging, multi-part (incl. cross-channel), storyline proposals, review queue |
-| 4 Results | Engine done: transcripts, local-model extraction, head-to-heads, WHS handicap. Needs Ollama running and a test on 20 watched matches |
-| 5 Courses and products | Not started |
-| 6 Flagline and learning | Not started |
-| 7 Personal extras | Not started |
+| 3 People and groupings | Done: player tagging, multi-part (incl. cross-channel), storyline proposals, review queue, channel settings |
+| 4 Results | Engine done: transcripts, local-model extraction, head-to-heads, WHS handicap. Needs Ollama running, then a check on 20 matches you've watched |
+| 5 Courses and products | Done: 32 courses with aliases, course pages, hole-by-hole jumps from description chapters, coordinates from OpenStreetMap, products and brands, my bag, sponsored flags |
+| 6 Flagline and learning | Done: lesson library on Flagline's fault and Train-section map, `integrations/flagline` (one script tag adds a Watch page and `GolfWatch.openLessons(fault)`), personal OS module manifest draft, tour "this week" by category |
+| 7 Personal extras | Done: range playlists with clips and play-through, offline copies (`GW_OFFLINE=on`) with frame stepping and slow motion |
 
-Tests: `python -m pytest`.
+After loading the research set, run `python -m gw all` once (players, groupings, courses, products, lessons),
+and `python -m gw details` then `python -m gw courses` to pick up hole chapters from full descriptions.
+
+Tests: `python -m pytest` (15).

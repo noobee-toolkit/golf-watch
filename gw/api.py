@@ -98,8 +98,35 @@ def toggle_universe(uid: int, enabled: bool):
     return {"ok": True}
 
 
+@app.get("/api/channels")
+def channels():
+    with db.session() as s:
+        counts = dict(s.execute(select(Video.channel_id, func.count()).group_by(Video.channel_id)).all())
+        return sorted(({"id": c.id, "name": c.name, "group": c.group, "region": c.region, "enabled": c.enabled,
+                        "universe_id": c.universe_id, "videos": counts.get(c.id, 0), "resolved": not c.id.startswith("?")}
+                       for c in s.scalars(select(Channel))), key=lambda c: c["name"].lower())
+
+
+class ChannelIn(BaseModel):
+    enabled: bool | None = None
+    region: str | None = None
+    group: str | None = None
+    universe_id: int | None = None
+
+
+@app.put("/api/channels/{cid}")
+def put_channel(cid: str, body: ChannelIn):
+    with db.session() as s:
+        c = s.get(Channel, cid)
+        if not c:
+            raise HTTPException(404)
+        for k, v in body.model_dump(exclude_unset=True).items():
+            setattr(c, k, v if v != "" else None)
+    return {"ok": True}
+
+
 @app.get("/api/feed")
-def feed(kind: str | None = None, channel: str | None = None, include_watched: bool = False,
+def feed(kind: str | None = None, channel: str | None = None, region: str | None = None, include_watched: bool = False,
          limit: int = 60, offset: int = 0):
     with db.session() as s:
         spoiler_free = db.get_setting(s, "spoiler_free")
@@ -115,6 +142,8 @@ def feed(kind: str | None = None, channel: str | None = None, include_watched: b
             q = q.where(Video.kind.in_(kind.split(",")))
         if channel:
             q = q.where(Video.channel_name == channel)
+        if region:
+            q = q.where(Channel.region == region)
         if not include_watched:
             q = q.where(or_(WatchState.finished.is_(None), WatchState.finished.is_(False)))
         q = q.order_by(Video.published.desc().nulls_last()).limit(limit).offset(offset)
@@ -140,6 +169,8 @@ def video(vid: str):
                                                .order_by(SponsorSegment.start))]
         card["skip_categories"] = db.get_setting(s, "skip_categories")
         card["just_golf_categories"] = db.get_setting(s, "just_golf_categories")
+        from .models import OfflineCopy
+        card["offline"] = bool(s.get(OfflineCopy, vid))
         card["people"] = [{"id": vp.person.id, "name": vp.person.name, "side": vp.side} for vp in v.people]
         if card["group"]:
             g = s.get(Grouping, card["group"]["id"])
@@ -212,6 +243,20 @@ def groupings(kind: str | None = None):
                  "videos": len(g.items)} for g in s.scalars(q)]
 
 
+@app.get("/api/groupings/{gid}")
+def grouping(gid: int):
+    with db.session() as s:
+        g = s.get(Grouping, gid)
+        if not g:
+            raise HTTPException(404)
+        spoiler_free = db.get_setting(s, "spoiler_free")
+        items = []
+        for i in g.items:
+            card = _video_card(s, i.video, s.get(WatchState, i.video_id), spoiler_free)
+            items.append({"label": i.label, "role": i.role, "video": {"id": card["id"], "title": card["title"], "channel": card["channel"]}})
+        return {"id": g.id, "kind": g.kind, "name": g.name, "official": g.official, "confirmed": g.confirmed, "items": items}
+
+
 @app.get("/api/review")
 def review():
     with db.session() as s:
@@ -253,6 +298,11 @@ def review_action(rid: int, body: ReviewIn):
         else:
             r.status = "accepted"
     return {"ok": True}
+
+
+from .api_more import router as _more  # noqa: E402  (iterations 5-7)
+
+app.include_router(_more)
 
 
 @app.get("/")

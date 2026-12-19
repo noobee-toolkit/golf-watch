@@ -10,6 +10,12 @@
   sponsors                  SponsorBlock segments for the last 30 days
   stitch                    group multi-part videos and propose storylines
   tag                       link known players named in titles/descriptions
+  courses                   load seeds/courses.json, link videos to courses and hole chapters
+  geocode                   course coordinates from OpenStreetMap
+  products                  load seeds/products.json and link product mentions
+  lessons                   tag lesson videos with faults and skills (shared with Flagline)
+  offline VIDEO_ID          download a copy for offline viewing / frame stepping (GW_OFFLINE=on)
+  all                       tag, stitch, courses, products, lessons in one go
   extract [N]               read N videos with the local model (needs Ollama running)
   worker                    run fetch every 20 min, sponsors hourly, stitch nightly
   serve                     start the app on http://localhost:8765
@@ -72,6 +78,26 @@ def main(argv: list[str]) -> int:
             print("multi-part groups:", stitch.save_multiparts(s))
             s.flush()
             print("storylines proposed:", stitch.propose_storylines(s))
+    elif cmd in ("courses", "geocode", "products", "lessons", "offline", "all"):
+        from . import courses, lessons, offline, products
+        with db.session() as s:
+            if cmd in ("courses", "all"):
+                print("new courses:", courses.seed_courses(s, root / "seeds" / "courses.json")); s.flush()
+                print(courses.link_courses(s))
+            if cmd == "geocode":
+                print("located:", courses.geocode(s))
+            if cmd in ("products", "all"):
+                print("new products:", products.seed_products(s, root / "seeds" / "products.json")); s.flush()
+                print("mentions:", products.link_products(s))
+            if cmd in ("lessons", "all"):
+                print("lesson tags:", lessons.tag_lessons(s))
+            if cmd == "offline":
+                print(offline.download(s, args[0]).path)
+            if cmd == "all":
+                people = list(s.scalars(select(Person)))
+                print("videos with players:", sum(bool(tag_video(s, v, people)) for v in s.scalars(select(Video))))
+                s.flush(); print("multi-part:", stitch.save_multiparts(s)); s.flush()
+                print("storylines proposed:", stitch.propose_storylines(s))
     elif cmd == "extract":
         from .extract import extract_video
         n = int(args[0]) if args else 10
@@ -83,11 +109,22 @@ def main(argv: list[str]) -> int:
                 print(v.id, extract_video(s, v))
                 s.commit()
     elif cmd == "worker":
+        def _daily(s):
+            from . import courses, lessons, products
+            people = list(s.scalars(select(Person)))
+            for v in s.scalars(select(Video).where(Video.published >= __import__("datetime").datetime.utcnow()
+                                                   - __import__("datetime").timedelta(days=3))):
+                tag_video(s, v, people)
+            s.flush()
+            return {"multipart": stitch.save_multiparts(s), "storylines": stitch.propose_storylines(s),
+                    "courses": courses.link_courses(s), "products": products.link_products(s),
+                    "lessons": lessons.tag_lessons(s)}
+
         last = {"fetch": 0, "sponsors": 0, "stitch": 0}
         while True:
             now = time.time()
             for job, every, fn in (("fetch", 1200, pipeline.fetch_feeds), ("sponsors", 3600, pipeline.refresh_sponsor_segments),
-                                   ("stitch", 86400, stitch.save_multiparts)):
+                                   ("stitch", 86400, _daily)):
                 if now - last[job] >= every:
                     try:
                         with db.session() as s:

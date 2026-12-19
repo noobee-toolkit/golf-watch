@@ -175,3 +175,76 @@ class Setting(Base):
     __tablename__ = "setting"
     key: Mapped[str] = mapped_column(String(64), primary_key=True)
     value: Mapped[dict | list | str | bool | int | None] = mapped_column(JSON)
+
+
+class HoleClip(Base):
+    """Where a hole starts in a video (from description chapters, later from on-screen graphics)."""
+    __tablename__ = "hole_clip"
+    __table_args__ = (UniqueConstraint("video_id", "hole"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[str] = mapped_column(ForeignKey("video.id"))
+    course_id: Mapped[int | None] = mapped_column(ForeignKey("course.id"))
+    hole: Mapped[int] = mapped_column(Integer)
+    start: Mapped[float] = mapped_column(Float)
+    end: Mapped[float | None] = mapped_column(Float)
+
+
+class Product(Base):
+    __tablename__ = "product"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(200), unique=True)
+    brand: Mapped[str | None] = mapped_column(String(80))
+    category: Mapped[str | None] = mapped_column(String(40))  # driver | irons | wedge | putter | ball | launch monitor | brand ...
+    aliases: Mapped[list] = mapped_column(JSON, default=list)
+    in_my_bag: Mapped[bool] = mapped_column(Boolean, default=False)
+    followed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class ProductMention(Base):
+    __tablename__ = "product_mention"
+    __table_args__ = (UniqueConstraint("video_id", "product_id"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[str] = mapped_column(ForeignKey("video.id"))
+    product_id: Mapped[int] = mapped_column(ForeignKey("product.id"))
+    source: Mapped[str] = mapped_column(String(16), default="description")  # title | description | transcript
+    sponsored: Mapped[bool] = mapped_column(Boolean, default=False)
+    product: Mapped[Product] = relationship()
+
+
+class LessonTag(Base):
+    """Which swing faults or skills a lesson video covers (shared with Flagline's swing analyser)."""
+    __tablename__ = "lesson_tag"
+    __table_args__ = (UniqueConstraint("video_id", "tag"),)
+    id: Mapped[int] = mapped_column(primary_key=True)
+    video_id: Mapped[str] = mapped_column(ForeignKey("video.id"))
+    tag: Mapped[str] = mapped_column(String(40))  # e.g. fault:slice, skill:putting
+    confirmed: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class Playlist(Base):
+    __tablename__ = "playlist"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    name: Mapped[str] = mapped_column(String(120))
+    kind: Mapped[str] = mapped_column(String(16), default="range")  # range | watch-later
+    items: Mapped[list["PlaylistItem"]] = relationship(cascade="all, delete-orphan", order_by="PlaylistItem.position")
+
+
+class PlaylistItem(Base):
+    __tablename__ = "playlist_item"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    playlist_id: Mapped[int] = mapped_column(ForeignKey("playlist.id"))
+    video_id: Mapped[str] = mapped_column(ForeignKey("video.id"))
+    position: Mapped[int] = mapped_column(Integer, default=0)
+    start: Mapped[float | None] = mapped_column(Float)  # a clip: start..end; whole video when empty
+    end: Mapped[float | None] = mapped_column(Float)
+    note: Mapped[str | None] = mapped_column(Text)
+    video: Mapped[Video] = relationship()
+
+
+class OfflineCopy(Base):
+    """Personal build only: a downloaded copy for offline viewing and frame stepping (breaks YouTube's terms)."""
+    __tablename__ = "offline_copy"
+    video_id: Mapped[str] = mapped_column(ForeignKey("video.id"), primary_key=True)
+    path: Mapped[str] = mapped_column(Text)
+    bytes: Mapped[int | None] = mapped_column(Integer)
+    added: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)

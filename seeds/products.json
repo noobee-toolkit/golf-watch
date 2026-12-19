@@ -1,0 +1,18 @@
+{
+  "_note": "My bag (in_my_bag) plus brands to follow. Add specific models you like with aliases; mentions are found in titles, descriptions and transcripts.",
+  "products": [
+    {"name": "Caley 01 irons", "brand": "Caley", "category": "irons", "aliases": ["Caley 01", "Caley irons"], "in_my_bag": true},
+    {"name": "Nike VRS Covert 2.0 driver", "brand": "Nike", "category": "driver", "aliases": ["Covert 2.0", "Nike Covert"], "in_my_bag": true},
+    {"name": "PING s159 wedge", "brand": "PING", "category": "wedge", "aliases": ["s159"], "in_my_bag": true},
+    {"name": "Cobra King PUR wedge", "brand": "Cobra", "category": "wedge", "aliases": ["King PUR"], "in_my_bag": true},
+    {"name": "KBS Tour 110 shaft", "brand": "KBS", "category": "shaft", "aliases": ["KBS Tour"], "in_my_bag": true},
+    {"name": "TrackMan", "brand": "TrackMan", "category": "launch monitor", "aliases": ["Trackman"]},
+    {"name": "Garmin Approach R10", "brand": "Garmin", "category": "launch monitor", "aliases": ["Approach R10", "Garmin R10"]},
+    {"name": "Rapsodo MLM2 Pro", "brand": "Rapsodo", "category": "launch monitor", "aliases": ["MLM2 Pro", "MLM2"]},
+    {"name": "FlightScope Mevo", "brand": "FlightScope", "category": "launch monitor", "aliases": ["Mevo Gen2", "Mevo+", "Mevo"]},
+    {"name": "Square Golf launch monitor", "brand": "Square", "category": "launch monitor", "aliases": ["Square Go"]}
+  ],
+  "brands": ["TaylorMade", "Callaway", "Titleist", "PING", "Cobra", "Mizuno", "Srixon", "Cleveland", "Odyssey", "Scotty Cameron",
+             "PXG", "Wilson", "Takomo", "Caley", "Sub 70", "Lab Golf", "Bettinardi", "Bushnell", "Garmin", "Rapsodo", "Golf Pride",
+             "Lamkin", "Footjoy", "Under Armour", "Adidas", "Nike", "G/FORE", "Sun Mountain", "Vessel", "Ghost Golf", "Pro V1"]
+}

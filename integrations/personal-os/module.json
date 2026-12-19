@@ -1,0 +1,24 @@
+{
+  "_note": "Draft module manifest for the personal OS. Its standard isn't decided yet; this records what Golf Watch offers so it can be mapped to it.",
+  "id": "golf-watch",
+  "name": "Golf Watch",
+  "owner": "Jacques",
+  "entry": { "web": "/?embed=1", "tv": "/?tv=1" },
+  "api": "/api",
+  "provides": {
+    "views": ["feed", "storylines", "players", "courses", "gear", "lessons", "tour-week", "playlists", "review"],
+    "queries": {
+      "unwatched": "GET /api/feed",
+      "lessons_for_fault": "GET /api/lessons?fault={fault}",
+      "videos_for_product": "GET /api/products/{id}",
+      "videos_at_course": "GET /api/courses/{id}",
+      "player": "GET /api/people/{id}"
+    }
+  },
+  "shares_context": {
+    "watched": "video ids and positions (POST /api/video/{id}/progress)",
+    "golf_bag": "products marked in_my_bag (shared with Flagline's My bag)",
+    "faults": "fault keys shared with Flagline's swing analyser"
+  },
+  "spoiler_policy": "results stay hidden until watched unless spoiler_free is off"
+}

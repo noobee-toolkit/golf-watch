@@ -14,7 +14,8 @@ from .classify import KINDS, classify
 from .models import Channel, Person, Universe, Video
 
 # research labels -> app kinds
-KIND_MAP = {"event_episode": "event_episode", "one_off_match": "match", "match": "match",
+GROUP_MAP = {"tour_media": "media", "instruction_gear": "lessons", "creator": "creator"}
+KIND_MAP = {"tour_highlights": "tour", "course_vlog_travel": "course_vlog", "event_episode": "event_episode", "one_off_match": "match", "match": "match",
             "multi_part": "multipart", "multipart": "multipart", "series": "multipart", "break_x": "break_x",
             "course_vlog": "course_vlog", "trip": "course_vlog", "lesson": "lesson", "gear": "gear",
             "tour": "tour", "podcast": "podcast"}
@@ -58,17 +59,39 @@ def import_research(s: Session, path: Path) -> dict:
         name = r.get("channel") or "Unknown"
         ch = channels.get(name)
         if not ch:
-            ch = Channel(id=placeholder_channel_id(name), name=name, group=r.get("group") or "creator")
+            ch = Channel(id=placeholder_channel_id(name), name=name,
+                         group=GROUP_MAP.get(r.get("group") or "creator", "creator"))
             s.add(ch)
             channels[name] = ch
         if s.get(Video, r["id"]):
             continue
         kind = KIND_MAP.get(r.get("kind") or "") or classify(r.get("title", ""), ch.group)
+        if ch.group == "tour" and kind in ("other", "match", "event_episode"):
+            kind = "tour"
         s.add(Video(id=r["id"], channel_id=ch.id, channel_name=name, title=r.get("title", ""),
                     published=parse_ago(r.get("ago"), saved_at), duration_s=parse_length(r.get("length")),
                     kind=kind if kind in KINDS else "other"))
         new_v += 1
+    s.flush()
+    seed_file = Path(__file__).resolve().parent.parent / "seeds" / "seed.json"
+    if seed_file.exists():
+        apply_channel_flags(s, json.loads(seed_file.read_text(encoding="utf-8")))
     return {"videos_added": new_v, "channels": len(channels)}
+
+
+def apply_channel_flags(s: Session, data: dict) -> None:
+    """UK region, tour channels and universes from seed.json (safe to run again)."""
+    tour = set(data.get("tour_channels", []))
+    for ch in s.scalars(select(Channel)):
+        if ch.name in data.get("uk_channels", []):
+            ch.region = "UK"
+        if ch.name in tour and ch.group != "tour":
+            ch.group = "tour"
+            for v in s.scalars(select(Video).where(Video.channel_id == ch.id, Video.kind.in_(["other", "match", "event_episode"]))):
+                v.kind = "tour"
+        uname = data.get("channel_universes", {}).get(ch.name)
+        if uname:
+            ch.universe_id = s.scalar(select(Universe.id).where(Universe.name == uname))
 
 
 def seed(s: Session, path: Path) -> dict:
@@ -80,4 +103,6 @@ def seed(s: Session, path: Path) -> dict:
         name, aliases = (p, []) if isinstance(p, str) else (p["name"], p.get("aliases", []))
         if not s.scalar(select(Person).where(Person.name == name)):
             s.add(Person(name=name, aliases=aliases))
+    s.flush()
+    apply_channel_flags(s, data)
     return {"universes": len(data.get("universes", [])), "people": len(data.get("people", []))}
