@@ -8,17 +8,18 @@ findstr /c:"SAVED-OK" data\import\push.log >nul && (echo. & echo Saved to GitHub
 echo. & echo Not saved. Tell Claude. & pause & exit /b 1
 
 :save
-git config credential.helper ""
-git config --add credential.helper "!gh auth git-credential"
-gh auth status
-git fetch origin
-git reset --soft origin/main
+git config --unset-all credential.helper
+set GH=-c credential.helper= -c "credential.helper=!gh auth git-credential" -c http.postBuffer=524288000 -c http.version=HTTP/1.1
 git add -A
-git commit -q -m "Competitions, full catalogues, all sources" || git commit -q -m "Update"
-git push origin main && (echo SAVED-OK & exit /b 0)
-echo Push with the hourly job file failed; trying without it.
-findstr /x ".github/" .git\info\exclude >nul 2>&1 || echo .github/>>.git\info\exclude
-git rm -r -q --cached .github
-git commit -q --amend -m "Competitions, full catalogues, all sources"
-git push origin main && echo SAVED-OK-NO-WORKFLOW && echo SAVED-OK
+git commit -q -m "Update" 2>nul
+echo --- credential check
+echo protocol=https^
+
+host=github.com^
+| gh auth git-credential get | findstr /b "username"
+git %GH% push origin main && (echo SAVED-OK & exit /b 0)
+echo --- retry with trace
+set GIT_TRACE=1
+set GIT_CURL_VERBOSE=1
+git %GH% push origin main 2>&1 | findstr /i "401 www-authenticate x-github error fatal < HTTP"
 exit /b 0
