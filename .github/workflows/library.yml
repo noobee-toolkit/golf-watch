@@ -1,0 +1,56 @@
+# Rebuilds the Golf Watch library every hour and publishes the app to GitHub Pages.
+# No server: phones, PCs and TVs open https://noobee-toolkit.github.io/golf-watch/
+name: Library
+on:
+  schedule: [{ cron: "17 * * * *" }]
+  push: { branches: [main] }
+  workflow_dispatch: {}
+permissions: { contents: write, pages: write, id-token: write }
+concurrency: { group: library, cancel-in-progress: false }
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GW_DATABASE_URL: sqlite:///${{ github.workspace }}/db/golfwatch.db
+      YOUTUBE_API_KEY: ${{ secrets.YOUTUBE_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12", cache: pip }
+      - run: pip install -r requirements.txt
+      - name: Get the library database
+        run: |
+          mkdir -p db
+          if git fetch -q origin library-db 2>/dev/null; then
+            git show origin/library-db:golfwatch.db > db/golfwatch.db
+            git show origin/library-db:pulled.txt > db/pulled.txt 2>/dev/null || true
+          else cp deploy/seed/golfwatch.db db/; fi
+      - name: Full back catalogues (weekly, free YouTube quota)
+        if: env.YOUTUBE_API_KEY != ''
+        run: |
+          last=$(cat db/pulled.txt 2>/dev/null || echo 0); now=$(date +%s)
+          if [ $((now - last)) -gt 604800 ]; then
+            python -m gw catalogue-plan
+            python tools/catalogue_pull.py && python -m gw catalogue-load data/import/catalogue.json.gz && date +%s > db/pulled.txt
+            cp data/import/catalogue.json.gz db/ || true
+          fi
+      - name: New videos, details, sponsor skips, storylines, courses, gear, lessons
+        run: |
+          python -m gw fetch || true
+          if [ -n "$YOUTUBE_API_KEY" ]; then python -m gw details || true; fi
+          python -m gw sponsors || true
+          python -m gw all || true
+      - name: Build the site
+        run: python -m gw export site
+      - name: Keep the database
+        run: |
+          cd db
+          git init -q -b library-db && git config user.name "Golf Watch" && git config user.email "golfwatch@users.noreply.github.com"
+          git add golfwatch.db pulled.txt catalogue.json.gz 2>/dev/null; git add golfwatch.db && git commit -q -m "Library $(date -u +%F' '%H:%M)"
+          git push -q -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" library-db
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with: { path: site }
+      - id: deploy
+        uses: actions/deploy-pages@v4
