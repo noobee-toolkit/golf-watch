@@ -174,7 +174,8 @@ def video(vid: str):
         card["people"] = [{"id": vp.person.id, "name": vp.person.name, "side": vp.side} for vp in v.people]
         if card["group"]:
             g = s.get(Grouping, card["group"]["id"])
-            card["group"]["items"] = [{"id": i.video_id, "label": i.label, "position": i.position} for i in g.items]
+            card["group"]["items"] = [{"id": i.video_id, "label": i.label, "position": i.position, "channel": i.video.channel_name,
+                                       "title": i.video.title if not card["blur_thumb"] else mask_title(i.video.title)} for i in g.items]
         return card
 
 
@@ -303,6 +304,9 @@ def review_action(rid: int, body: ReviewIn):
 from .api_more import router as _more  # noqa: E402  (iterations 5-7)
 
 app.include_router(_more)
+from .api_explore import router as _explore  # noqa: E402  (redesign)
+
+app.include_router(_explore)
 
 
 @app.get("/")

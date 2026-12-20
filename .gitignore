@@ -6,3 +6,8 @@ __pycache__/
 .venv/
 *.json.bak
 research/*.json
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+*.apk

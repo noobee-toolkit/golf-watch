@@ -1,0 +1,13 @@
+<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><style>
+body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:repeating-linear-gradient(115deg,#1F4D35 0 46px,#24573C 46px 92px);font:15px/1.5 system-ui,sans-serif;color:#F1F4EF}
+.card{background:#0A0F0C;border-radius:20px;padding:24px;margin:20px;max-width:420px;box-shadow:0 20px 60px rgba(0,0,0,.5)}
+h1{font:800 34px/1 "Arial Narrow",sans-serif;margin:0 0 10px;letter-spacing:.3px}p{color:#9DAAA2;margin:0 0 12px}
+input{width:100%;box-sizing:border-box;height:46px;border-radius:12px;border:1px solid #26332B;background:#121A15;color:#F1F4EF;padding:0 12px;font-size:14px}
+button{height:46px;border-radius:999px;border:0;padding:0 20px;font-weight:700;font-size:15px;margin-top:12px;margin-right:8px}
+.go{background:#C6F36B;color:#0A0F0C}.alt{background:transparent;color:#F1F4EF;border:1px solid #26332B}
+</style></head><body><div class="card"><h1>CAN'T REACH GOLF WATCH</h1>
+<p>Golf Watch runs on your PC. Check the PC is on, Golf Watch is started, and Tailscale is connected on this phone.</p>
+<p style="margin-top:16px;color:#F1F4EF">Server address</p><input id="u">
+<button class="go" onclick="GolfWatchApp.setServer(document.getElementById('u').value)">Try again</button>
+<button class="alt" onclick="document.getElementById('u').value='http://dreammachine.tail11b0a5.ts.net:8765/'">Use Tailscale</button>
+</div><script>document.getElementById('u').value=decodeURIComponent(location.hash.slice(1))||GolfWatchApp.server()</script></body></html>

@@ -62,22 +62,37 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// ---------- cards ----------
-function card(v) {
-  const part = v.group ? `<div class="tag">${esc(v.group.kind === "storyline" ? "Storyline" : "Part")} ${v.group.part} of ${v.group.of}</div>` : "";
-  return `<a class="card" href="#/watch/${v.id}" data-focus>
-    <div class="thumbwrap"><div class="thumb ${v.blur_thumb && localStorage.getItem("gw.blurThumbs") === "1" ? "blur" : ""}" style="background-image:url('${v.thumb}')"></div>
-      ${v.duration_s ? `<span class="dur">${hms(v.duration_s)}</span>` : ""}</div>
-    ${v.progress ? `<div class="bar"><i style="width:${Math.min(100, v.progress * 100).toFixed(0)}%"></i></div>` : ""}
-    <div class="meta">${part}<div class="t ${v.masked ? "masked" : ""}">${esc(v.title)}</div>
-      <div class="c">${esc(v.channel)} · ${esc(v.kind_label)} · ${ago(v.published)}</div></div></a>`;
+// ---------- skins ----------
+const BRAND = { ac: "#C6F36B", hi: "#E2FFA8", rgb: "198,243,107", s1: "#1F4D35", s2: "#24573C", tex: "mow" };
+function vars(k) { k = k || BRAND; return `--ac:${k.ac};--hi:${k.hi};--rgb:${k.rgb};--s1:${k.s1};--s2:${k.s2};`; }
+function paint(k) { // the page takes the skin of what it's about
+  k = k || BRAND;
+  const r = document.documentElement.style;
+  for (const [n, v] of [["--ac", k.ac], ["--hi", k.hi], ["--rgb", k.rgb], ["--s1", k.s1], ["--s2", k.s2]]) r.setProperty(n, v);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", k.s1);
 }
+const texClass = (k) => ({ pin: "pin", links: "links", park: "park" }[k?.tex] || "");
+const av = (p, size = 56, ring) => `<span class="av" style="--pc:${p.skin.ac};--s:${size}px${ring ? `;--ring:${p.skin.ac}` : ""}">${esc(p.ini)}</span>`;
+
+// ---------- cards ----------
+function card(v, wide = false) {
+  const blur = v.blur_thumb && localStorage.getItem("gw.blurThumbs") === "1";
+  const k = v.skin || BRAND;
+  const part = v.group ? ` · ${v.group.kind === "storyline" ? "storyline" : "part"} ${v.group.part}/${v.group.of}` : "";
+  return `<a class="vt ${wide ? "wide" : ""} ${blur ? "blur" : ""} ${v.finished ? "done" : ""}" href="#/watch/${v.id}" data-focus style="${vars(k)}">
+    <div class="tex ${texClass(k)}"></div><div class="img" style="background-image:url('${v.thumb}')"></div><div class="fade"></div>
+    <div class="top"><span class="tag">${esc(v.tag || v.channel || "")}</span>${v.duration_s ? `<span class="dur">${hms(v.duration_s)}</span>` : ""}</div>
+    <div class="bot"><div class="t ${v.masked ? "masked" : ""}">${esc(v.title)}</div>
+      <div class="c">${esc(v.channel)}${part} · ${ago(v.published)}</div>
+      ${v.progress && !v.finished ? `<div class="bar"><i style="width:${Math.min(100, v.progress * 100).toFixed(0)}%"></i></div>` : ""}</div></a>`;
+}
+const grid = (vs, firstWide = false) => vs.length ? `<div class="grid">${vs.map((v, i) => card(v, firstWide && i === 0)).join("")}</div>` : `<div class="empty">Nothing here yet.</div>`;
 
 // ---------- pages ----------
 const FILTERS = [["", "All"], ["match,multipart", "Matches"], ["event_episode", "Events"], ["break_x", "Break-X"],
   ["course_vlog", "Courses"], ["tour", "Tour"], ["lesson", "Lessons"], ["gear", "Gear"], ["uk", "UK creators"]];
 
-async function home() {
+async function oldHome() {
   const kind = params.get("kind") || sessionStorage.getItem("gw.kind") || "";
   const [s, f] = await Promise.all([api("/settings"), api("/feed" + (kind === "uk" ? "?region=UK" : kind ? `?kind=${kind}` : ""))]);
   app.innerHTML = `
@@ -106,38 +121,47 @@ async function watch(id) {
   const v = await api(`/video/${id}`);
   const pl = q.get("pl") ? await api(`/playlists/${q.get("pl")}`) : null;
   const plIndex = Number(q.get("i") || 0), clip = pl?.items[plIndex];
-  let justGolf = localStorage.getItem("gw.justGolf") === "1";
+  let justGolf = q.get("golf") === "1" || localStorage.getItem("gw.justGolf") === "1";
   const startAt = Number(q.get("t") || clip?.start || v.resume_s || 0);
   const stopAt = clip?.end ? Number(clip.end) : null;
   const [lists, off] = await Promise.all([api("/playlists"), api("/offline")]);
   const parts = v.group?.items?.length > 1
     ? `<h2>${esc(v.group.kind === "storyline" ? "Storyline" : "All parts")}</h2><div class="parts">${v.group.items.map((p, i) =>
-      `<a href="#/watch/${p.id}" data-focus class="${p.id === v.id ? "here" : ""}">${esc(p.label || `Part ${i + 1}`)}</a>`).join("")}</div>` : "";
+      `<a href="#/watch/${p.id}" data-focus class="${p.id === v.id ? "here" : ""}"><b>${i + 1}.</b> ${esc(p.label || p.title || `Part ${i + 1}`)} <span class="muted small">${esc(p.channel || "")}${p.id === v.id ? " · now playing" : ""}</span></a>`).join("")}</div>` : "";
   const local = v.offline && localStorage.getItem("gw.preferOffline") !== "0";
+  const cx = await api(`/video/${id}/connected`).catch(() => ({ items: [], skin: null }));
+  paint(cx.skin); document.body.classList.add("watching");
+  window.addEventListener("hashchange", () => document.body.classList.remove("watching"), { once: true });
+  const segbar = v.duration_s ? `<div class="seg" aria-hidden="true">${v.segments.map((g) => `<i class="s" style="left:${(g.start / v.duration_s * 100).toFixed(2)}%;width:${Math.max(.4, (g.end - g.start) / v.duration_s * 100).toFixed(2)}%"></i>`).join("")}</div>` : "";
+  const connected = cx.items.length ? `<section class="sec"><div class="sechead"><h2>Connected to</h2></div><div class="connected">${cx.items.map((c) =>
+    `<a class="cx" href="${c.href}" data-focus style="--kc:${c.skin.ac}"><div class="k">${esc(c.k)}</div><div class="v">${esc(c.v)}</div><div class="sub">${esc(c.sub)}</div></a>`).join("")}</div></section>` : "";
   app.innerHTML = `
     <div class="player">${local ? `<video class="local" id="lv" src="/media/${v.id}.mp4" controls playsinline></video>` : `<div id="yt"></div>`}</div>
     ${pl ? `<p class="tag" style="margin-top:8px">Playlist “${esc(pl.name)}” · ${plIndex + 1} of ${pl.items.length}${clip?.note ? ` · ${esc(clip.note)}` : ""}</p>` : ""}
-    <h1 style="margin-top:12px" class="${v.masked ? "masked" : ""}">${esc(v.title)}</h1>
-    <p class="muted">${esc(v.channel)} · ${esc(v.kind_label)} · ${hms(v.duration_s)}
+    <div class="wrap">${segbar}
+    <div class="eyebrow" style="margin-top:14px;color:var(--ac)">${esc(v.kind_label)}${v.group ? ` · ${v.group.kind === "storyline" ? "storyline" : "part"} ${v.group.part} of ${v.group.of}` : ""}</div>
+    <h1 style="margin-top:6px;font-size:34px" class="${v.masked ? "masked" : ""}">${esc(v.title)}</h1>
+    <p class="muted">${esc(v.channel)} · ${hms(v.duration_s)}
       ${v.people.length ? " · " + v.people.map((p) => `<a href="#/person/${p.id}">${esc(p.name)}</a>`).join(", ") : ""}</p>
     <div class="controls">
-      ${v.resume_s > 30 && !q.get("t") && !clip ? `<button data-focus id="resume" class="primary">Resume at ${hms(v.resume_s)}</button>` : ""}
-      <button data-focus id="justgolf" class="chip ${justGolf ? "on" : ""}">Just the golf</button>
-      <button data-focus id="back30">−30s</button><button data-focus id="fwd30">+30s</button>
-      ${local ? `<button data-focus id="fb">◀ frame</button><button data-focus id="ff">frame ▶</button>
+      ${v.resume_s > 30 && !q.get("t") && !clip ? `<button data-focus id="resume" class="btn primary">Resume at ${hms(v.resume_s)}</button>` : ""}
+      <button data-focus id="justgolf" class="btn ${justGolf ? "ac" : ""}">Just the golf</button>
+      <button data-focus id="back30" class="btn">−30s</button><button data-focus id="fwd30" class="btn">+30s</button>
+      ${local ? `<button data-focus id="fb" class="btn">◀ frame</button><button data-focus id="ff" class="btn">frame ▶</button>
         <select id="rate" data-focus><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">0.1×</option></select>` : ""}
-      ${pl && plIndex + 1 < pl.items.length ? `<button data-focus id="next" class="primary">Next in playlist</button>` : ""}
-      <button data-focus id="done">Mark watched</button>
-      <button data-focus id="hide">Not interested</button>
+      ${pl && plIndex + 1 < pl.items.length ? `<button data-focus id="next" class="btn ac">Next in playlist</button>` : ""}
+      <button data-focus id="done" class="btn">Mark watched</button>
+      <button data-focus id="hide" class="btn">Not interested</button>
     </div>
     <div class="controls">
       <select id="plsel" data-focus><option value="">Add to playlist…</option>${lists.map((l) => `<option value="${l.id}">${esc(l.name)}</option>`).join("")}<option value="new">New playlist…</option></select>
-      <button data-focus id="addclip">Add this moment (20s clip)</button>
-      ${off.enabled ? (v.offline ? `<button data-focus id="offdel">Remove offline copy</button>` : `<button data-focus id="offadd">Save for offline</button>`) : ""}
+      <button data-focus id="addclip" class="btn">Add this moment (20s clip)</button>
+      ${off.enabled ? (v.offline ? `<button data-focus id="offdel" class="btn">Remove offline copy</button>` : `<button data-focus id="offadd" class="btn">Save for offline</button>`) : ""}
     </div>
     <p class="muted small">${v.segments.length ? `${v.segments.length} sponsor/intro segments from SponsorBlock will be skipped.` : "No SponsorBlock segments yet for this video."}
       ${local ? " Playing your offline copy: , and . step one frame." : ""}</p>
-    ${parts}`;
+    ${connected}
+    ${parts ? `<section class="sec">${parts}</section>` : ""}</div>`;
 
   // one small interface over YouTube's player and the local <video>
   let P;
@@ -184,11 +208,12 @@ async function watch(id) {
       if (skip.has(s.category) && t >= s.start && t < s.end - 0.5) { P.seek(s.end); toast(`Skipped ${s.category}`); break; }
     }
     if (stopAt && t >= stopAt) { clearInterval(tick); nextInPlaylist(); }
+    const bar = $(".seg"); if (bar) { let p = $(".seg .p"); if (!p) { p = document.createElement("i"); p.className = "p"; bar.prepend(p); } p.style.width = (t / (P.dur() || 1) * 100).toFixed(2) + "%"; }
     if (Date.now() - lastSave > 10000) { lastSave = Date.now(); save(); }
   }, 500);
   window.addEventListener("hashchange", () => { clearInterval(tick); save(); }, { once: true });
   $("#resume")?.addEventListener("click", () => P.seek(v.resume_s));
-  $("#justgolf").onclick = (e) => { justGolf = !justGolf; localStorage.setItem("gw.justGolf", justGolf ? "1" : "0"); e.target.classList.toggle("on", justGolf); toast(justGolf ? "Skipping intros, outros and ad reads" : "Skipping ad reads only"); };
+  $("#justgolf").onclick = (e) => { justGolf = !justGolf; localStorage.setItem("gw.justGolf", justGolf ? "1" : "0"); e.target.classList.toggle("ac", justGolf); toast(justGolf ? "Skipping intros, outros and ad reads" : "Skipping ad reads only"); };
   $("#back30").onclick = () => P.seek(Math.max(0, P.time() - 30));
   $("#fwd30").onclick = () => P.seek(P.time() + 30);
   $("#next")?.addEventListener("click", nextInPlaylist);
@@ -256,13 +281,13 @@ function describe(r) {
 
 async function review() {
   const items = await api("/review");
-  app.innerHTML = `<h1>Review</h1><p class="muted">Things the app wasn't sure of. Confirming them builds storylines, results and records.</p>
+  app.innerHTML = `<div class="wrap page"><h1>Review</h1><p class="muted">Things the app wasn't sure of. Confirming them builds storylines, results and records.</p>
     ${items.map((r) => `<div class="panel" data-id="${r.id}">
       <div class="tag">${esc(r.kind)} · ${(r.confidence * 100).toFixed(0)}% sure</div>
       ${r.video ? `<div><a href="#/watch/${r.video.id}">${esc(r.video.title)}</a> <span class="muted small">${esc(r.video.channel)}</span></div>` : ""}
       ${describe(r)}
       ${r.kind === "grouping" ? `<input placeholder="Name (optional)" style="width:100%;margin-bottom:8px;padding:8px;background:var(--bg);color:var(--text);border:1px solid var(--line);border-radius:8px">` : ""}
-      <button class="primary" data-act="accept" data-focus>Confirm</button> <button data-act="reject" data-focus>Reject</button></div>`).join("") || `<p class="muted">All clear.</p>`}`;
+      <button class="btn ac" data-act="accept" data-focus>Confirm</button> <button class="btn" data-act="reject" data-focus>Reject</button></div>`).join("") || `<div class="empty">All clear.</div>`}</div>`;
   app.querySelectorAll("[data-act]").forEach((b) => b.onclick = async () => {
     const box = b.closest("[data-id]");
     await api(`/review/${box.dataset.id}`, { method: "POST", body: JSON.stringify({ action: b.dataset.act, name: $("input", box)?.value || null }) });
@@ -273,7 +298,7 @@ async function review() {
 async function settings() {
   const [s, us] = await Promise.all([api("/settings"), api("/universes")]);
   const row = (label, key, on) => `<div class="toggle"><span>${label}</span><button class="chip ${on ? "on" : ""}" data-key="${key}" data-focus>${on ? "On" : "Off"}</button></div>`;
-  app.innerHTML = `<h1>Settings</h1><div class="panel">
+  app.innerHTML = `<div class="wrap page"><h1>Settings</h1><div class="panel">
     ${row("Spoiler-free (hide results and scores in titles until watched)", "spoiler_free", s.spoiler_free)}
     ${row("Hide Shorts", "hide_shorts", s.hide_shorts)}
     <div class="toggle"><span>Blur thumbnails of unwatched videos (some show the result)</span><button class="chip ${localStorage.getItem("gw.blurThumbs") === "1" ? "on" : ""}" id="blur" data-focus>${localStorage.getItem("gw.blurThumbs") === "1" ? "On" : "Off"}</button></div>
@@ -281,7 +306,7 @@ async function settings() {
     <div class="toggle"><span>Prefer offline copies when saved</span><button class="chip ${localStorage.getItem("gw.preferOffline") !== "0" ? "on" : ""}" id="poff" data-focus>${localStorage.getItem("gw.preferOffline") !== "0" ? "On" : "Off"}</button></div>
     <div class="toggle"><span>TV layout on this device</span><button class="chip ${TV ? "on" : ""}" id="tv" data-focus>${TV ? "On" : "Off"}</button></div></div>
     <h2>Universes</h2><div class="panel">${us.map((u) => `<div class="toggle"><span>${esc(u.name)}</span><button class="chip ${u.enabled ? "on" : ""}" data-u="${u.id}" data-focus>${u.enabled ? "Shown" : "Hidden"}</button></div>`).join("") || "<span class='muted'>Run python -m gw seed</span>"}</div>
-    <p class="muted small">Video plays in YouTube's own player. YouTube's own ads only go away with YouTube Premium; sponsor reads are skipped using SponsorBlock.</p>`;
+    <p class="muted small">Video plays in YouTube's own player. YouTube's own ads only go away with YouTube Premium; sponsor reads are skipped using SponsorBlock.</p></div>`;
   app.querySelectorAll("[data-key]").forEach((b) => b.onclick = async () => { await api("/settings", { method: "PUT", body: JSON.stringify({ [b.dataset.key]: !b.classList.contains("on") }) }); settings(); });
   app.querySelectorAll("[data-u]").forEach((b) => b.onclick = async () => { await api(`/universes/${b.dataset.u}?enabled=${!b.classList.contains("on")}`, { method: "PUT" }); settings(); });
   $("#blur").onclick = () => { localStorage.setItem("gw.blurThumbs", localStorage.getItem("gw.blurThumbs") === "1" ? "0" : "1"); settings(); };
@@ -290,14 +315,20 @@ async function settings() {
 }
 
 async function updateReviewCount() {
-  try { const n = (await api("/review")).length; $("#review-count").textContent = n ? n : ""; } catch { /* offline */ }
+  try {
+    const [r, s] = await Promise.all([api("/review"), api("/settings")]);
+    const d = $("#review-count"); d.textContent = r.length || ""; d.hidden = !r.length;
+    $("#spoiler").hidden = !s.spoiler_free;
+  } catch { /* offline */ }
 }
 
 function hashQuery() { return new URLSearchParams(location.hash.split("?")[1] || ""); }
 async function route() {
   const [, page, rawArg] = location.hash.split("?")[0].split("/");
   const arg = rawArg && decodeURIComponent(rawArg);
-  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.tab === ({ storylines: "library", group: "library", courses: "library", course: "library", gear: "library", product: "library", lessons: "library", tour: "library", playlists: "library", playlist: "library", channels: "settings" }[page] || page || "home")));
+  const tab = { group: "storylines", map: "storylines", person: "people", facet: "explore", course: "explore", courses: "explore", universe: "explore", feed: "explore", gear: "library", product: "library", lessons: "library", tour: "library", playlists: "library", playlist: "library", channels: "library", watch: "" }[page] ?? (page || "home");
+  document.querySelectorAll("#nav a").forEach((a) => a.classList.toggle("active", a.dataset.tab === tab));
+  paint(BRAND);
   try {
     if (window.GW_ROUTES?.[page]) await window.GW_ROUTES[page](arg, hashQuery());
     else if (page === "watch") await watch(arg);
@@ -306,7 +337,7 @@ async function route() {
     else if (page === "person") await person(arg);
     else if (page === "review") await review();
     else if (page === "settings") await settings();
-    else await home();
+    else await window.GW_ROUTES.home();
   } catch (e) { app.innerHTML = `<p class="muted">Couldn't load: ${esc(e.message)}. Is the server running?</p>`; }
   window.scrollTo(0, 0);
 }

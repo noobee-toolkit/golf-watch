@@ -74,3 +74,25 @@ After loading the research set, run `python -m gw all` once (players, groupings,
 and `python -m gw details` then `python -m gw courses` to pick up hole chapters from full descriptions.
 
 Tests: `python -m pytest` (15).
+
+## Apps
+
+**Desktop (Windows).** Double-click `Install desktop app.cmd` once. Golf Watch appears on your desktop and in the
+Start menu, and opens in its own window (Edge's app mode, no browser bars). It starts the server first if it
+isn't running.
+
+**Phone (Android).** Install `GolfWatch.apk` (in this folder) with APK Drop, or copy it to the phone and open it.
+It opens the Golf Watch server on this PC over Tailscale (`http://dreammachine.tail11b0a5.ts.net:8765`), so the
+phone needs the Tailscale app signed in to the same account. If it can't reach the PC it shows the address and a
+Try again button. The source is in `android/`; build it with `gradle assembleRelease` there. Keep
+`android/golfwatch.keystore`: updates must be signed with it to install over the old version.
+
+**TV.** Coming later as a Google TV build of the same app. Until then, open the address in the TV's browser with `?tv=1`.
+
+## Look
+
+One shell, many skins: layout and type never change, but colour and texture come from what a screen is about.
+Each player keeps one colour everywhere (`gw/skins.py`), storylines split the screen between two players,
+universes are navy with pinstripes, formats are violet, and courses take their landscape (links, parkland,
+desert, short). While a video plays the skin dims. Yellow hatching only ever means a hidden result.
+Categories (formats, stakes and twists, series, course types) are read from titles in `gw/facets.py`.
