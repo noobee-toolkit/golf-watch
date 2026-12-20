@@ -23,7 +23,9 @@ jobs:
         run: |
           mkdir -p db
           if git fetch -q origin library-db 2>/dev/null; then
-            git show origin/library-db:golfwatch.db > db/golfwatch.db
+            if git cat-file -e origin/library-db:golfwatch.db.gz 2>/dev/null; then
+              git show origin/library-db:golfwatch.db.gz | gunzip > db/golfwatch.db
+            else git show origin/library-db:golfwatch.db > db/golfwatch.db; fi
             git show origin/library-db:pulled.txt > db/pulled.txt 2>/dev/null || true
             git show origin/library-db:pulled_recent.txt > db/pulled_recent.txt 2>/dev/null || true
           else cp deploy/seed/golfwatch.db db/; fi
@@ -35,7 +37,9 @@ jobs:
           if [ $((now - full)) -gt 604800 ]; then mode=full; elif [ $((now - daily)) -gt 79200 ]; then mode=recent; else mode=; fi
           if [ -n "$mode" ]; then
             python -m gw catalogue-plan $mode
-            if python tools/catalogue_pull.py && python -m gw catalogue-load data/import/catalogue.json.gz; then
+            rc=0; python tools/catalogue_pull.py || rc=$?
+            if [ $rc -eq 0 ] || [ $rc -eq 3 ]; then python -m gw catalogue-load data/import/catalogue.json.gz; fi
+            if [ $rc -eq 0 ]; then
               date +%s > db/pulled_recent.txt
               if [ "$mode" = full ]; then date +%s > db/pulled.txt; fi
             fi
@@ -49,6 +53,11 @@ jobs:
       - name: Keep the database
         run: |
           cd db
+          python -c "import sqlite3; c=sqlite3.connect('golfwatch.db'); c.execute('VACUUM'); c.close()"
+          mkdir -p ../dbsave && gzip -9 -c golfwatch.db > ../dbsave/golfwatch.db.gz
+          cp pulled*.txt ../dbsave/ 2>/dev/null || true
+          ls -la ../dbsave
+          cd ../dbsave
           rm -rf .git
           git init -q -b library-db && git config user.name "Golf Watch" && git config user.email "golfwatch@users.noreply.github.com"
           git add -A && git commit -q -m "Library $(date -u +%F' '%H:%M)"

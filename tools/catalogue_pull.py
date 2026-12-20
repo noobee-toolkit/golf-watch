@@ -38,6 +38,10 @@ def key() -> str:
 KEY = key()
 
 
+class QuotaUsed(Exception):
+    pass
+
+
 def get(path: str, cost: int = 1, **params) -> dict:
     global used
     params["key"] = KEY
@@ -52,7 +56,7 @@ def get(path: str, cost: int = 1, **params) -> dict:
             if e.code == 404:
                 return {"items": []}
             if "quotaExceeded" in body:
-                raise SystemExit(f"Daily quota used up after {used} units; run again tomorrow.")
+                raise QuotaUsed(f"Daily quota used up after {used} units; saving what was fetched.")
             if e.code in (500, 503) and attempt < 3:
                 time.sleep(2 * (attempt + 1)); continue
             print(f"  ! {path} {e.code}: {body[:160]}", flush=True)
@@ -90,11 +94,31 @@ def playlist_items(pid: str, since: datetime | None = None, limit: int = 20000) 
 
 
 def main() -> None:
+    state = {"videos": {}, "playlists": [], "searches": [], "chans": {}}
+    try:
+        _run(state)
+        partial = False
+    except QuotaUsed as e:
+        print(e, flush=True)
+        partial = True
+    now = datetime.now(timezone.utc)
+    out = ROOT / "data/import/catalogue.json.gz"
+    with gzip.open(out, "wt", encoding="utf-8") as f:
+        json.dump({"pulled": now.isoformat(), "partial": partial, "channels": list(state["chans"].values()),
+                   "videos": list(state["videos"].values()), "playlists": state["playlists"],
+                   "searches": state["searches"]}, f)
+    print(f"DONE {'(partial) ' if partial else ''}{len(state['videos'])} videos, {used} units -> {out}", flush=True)
+    if partial:
+        sys.exit(3)  # loaded, but not a complete pull: try again after the quota resets
+
+
+def _run(state: dict) -> None:
     plan = json.loads((ROOT / "data/import/plan.json").read_text())
     recent = plan.get("mode") == "recent"
     per_channel = 50 if recent else 20000
     now = datetime.now(timezone.utc)
-    chans = {c["id"]: c for c in plan["channels"]}
+    chans = state["chans"]
+    chans.update({c["id"]: c for c in plan["channels"]})
 
     # 1. extra channels by handle
     for handle, grp in plan["extra_handles"].items():
@@ -104,8 +128,8 @@ def main() -> None:
                 chans[it["id"]] = {"id": it["id"], "name": handle, "title": it["snippet"]["title"], "group": grp, "new": True}
                 print(f"+ {handle} -> {it['snippet']['title']}", flush=True)
 
-    videos: dict[str, dict] = {}
-    playlists: list[dict] = []
+    videos: dict[str, dict] = state["videos"]
+    playlists: list[dict] = state["playlists"]
     for i, c in enumerate(chans.values(), 1):
         grp = c["group"]
         since = None if grp in plan["full_groups"] else now - timedelta(days=plan["recent_days"].get(grp, 730))
@@ -134,7 +158,7 @@ def main() -> None:
                     break
 
     # 2. series searches across all of YouTube
-    searches = []
+    searches = state["searches"]
     for q in plan["searches"]:
         token, ids = None, []
         for _ in range(1 if recent else 2):
@@ -166,12 +190,6 @@ def main() -> None:
             v["live"] = it["snippet"].get("liveBroadcastContent")
         if k % 2500 == 0:
             print(f"details {k}/{len(ids)} ({used} units)", flush=True)
-
-    out = ROOT / "data/import/catalogue.json.gz"
-    with gzip.open(out, "wt", encoding="utf-8") as f:
-        json.dump({"pulled": now.isoformat(), "channels": list(chans.values()), "videos": list(videos.values()),
-                   "playlists": playlists, "searches": searches}, f)
-    print(f"DONE {len(videos)} videos, {len(playlists)} playlists, {used} units -> {out}", flush=True)
 
 
 if __name__ == "__main__":
