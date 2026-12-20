@@ -44,7 +44,7 @@ def build(out: str = "site", app_remote: str | None = None) -> dict:
         prods = [p.id for p in s.scalars(select(Product))]
         tags = sorted({t for (t,) in s.execute(select(LessonTag.tag).distinct())})
     c = TestClient(app)
-    paths = ["/competitions"] + [f"/competition/{i}" for i in comps]
+    paths = ["/competitions", "/collections", "/suggested"] + [f"/competition/{i}" for i in comps]
     paths += ["/home", "/explore", "/map", "/people", "/courses", "/products", "/channels", "/universes", "/tour/week",
              "/groupings?kind=multipart", "/groupings?kind=storyline", "/lessons", "/settings"]
     paths += [f"/feed2?kind={k}" for k in ("match,multipart", "event_episode", "break_x", "course_vlog", "podcast")]

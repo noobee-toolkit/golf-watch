@@ -62,11 +62,15 @@ def main(argv: list[str]) -> int:
     elif cmd == "catalogue-plan":
         from . import catalogue
         with db.session() as s:
-            print(catalogue.write_plan(s))
+            print(catalogue.write_plan(s, args[0] if args else "full"))
     elif cmd == "catalogue-load":
         from . import catalogue
         with db.session() as s:
             print(catalogue.load(s, Path(args[0])))
+    elif cmd == "discover":
+        from . import discovery
+        with db.session() as s:
+            print(discovery.save(s))
     elif cmd == "competitions":
         from . import series
         with db.session() as s:

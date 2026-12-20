@@ -25,15 +25,20 @@ jobs:
           if git fetch -q origin library-db 2>/dev/null; then
             git show origin/library-db:golfwatch.db > db/golfwatch.db
             git show origin/library-db:pulled.txt > db/pulled.txt 2>/dev/null || true
+            git show origin/library-db:pulled_recent.txt > db/pulled_recent.txt 2>/dev/null || true
           else cp deploy/seed/golfwatch.db db/; fi
-      - name: Full back catalogues (weekly, free YouTube quota)
+      - name: Back catalogues (full weekly, latest 50 per channel daily; free YouTube quota)
         if: env.YOUTUBE_API_KEY != ''
         run: |
-          last=$(cat db/pulled.txt 2>/dev/null || echo 0); now=$(date +%s)
-          if [ $((now - last)) -gt 604800 ]; then
-            python -m gw catalogue-plan
-            python tools/catalogue_pull.py && python -m gw catalogue-load data/import/catalogue.json.gz && date +%s > db/pulled.txt
-            cp data/import/catalogue.json.gz db/ || true
+          now=$(date +%s)
+          full=$(cat db/pulled.txt 2>/dev/null || echo 0); daily=$(cat db/pulled_recent.txt 2>/dev/null || echo 0)
+          if [ $((now - full)) -gt 604800 ]; then mode=full; elif [ $((now - daily)) -gt 79200 ]; then mode=recent; else mode=; fi
+          if [ -n "$mode" ]; then
+            python -m gw catalogue-plan $mode
+            if python tools/catalogue_pull.py && python -m gw catalogue-load data/import/catalogue.json.gz; then
+              date +%s > db/pulled_recent.txt
+              if [ "$mode" = full ]; then date +%s > db/pulled.txt; fi
+            fi
           fi
       - name: New videos, details, sponsor skips, storylines, courses, gear, lessons
         run: |

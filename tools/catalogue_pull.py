@@ -91,6 +91,8 @@ def playlist_items(pid: str, since: datetime | None = None, limit: int = 20000) 
 
 def main() -> None:
     plan = json.loads((ROOT / "data/import/plan.json").read_text())
+    recent = plan.get("mode") == "recent"
+    per_channel = 50 if recent else 20000
     now = datetime.now(timezone.utc)
     chans = {c["id"]: c for c in plan["channels"]}
 
@@ -108,12 +110,12 @@ def main() -> None:
         grp = c["group"]
         since = None if grp in plan["full_groups"] else now - timedelta(days=plan["recent_days"].get(grp, 730))
         # long-form uploads only (UULF), falls back to all uploads (UU)
-        items = playlist_items("UULF" + c["id"][2:], since) or playlist_items("UU" + c["id"][2:], since)
+        items = playlist_items("UULF" + c["id"][2:], since, per_channel) or playlist_items("UU" + c["id"][2:], since, per_channel)
         for v in items:
             v["channel_id"] = c["id"]; v["channel_name"] = c["name"]
             videos[v["id"]] = v
         print(f"[{i}/{len(chans)}] {c['name']}: {len(items)} videos ({used} units)", flush=True)
-        if grp == "creator":
+        if grp == "creator" and not recent:
             token = None
             while True:
                 p = {"part": "snippet,contentDetails", "channelId": c["id"], "maxResults": 50}
@@ -135,7 +137,7 @@ def main() -> None:
     searches = []
     for q in plan["searches"]:
         token, ids = None, []
-        for _ in range(2):
+        for _ in range(1 if recent else 2):
             p = {"part": "snippet", "q": q, "type": "video", "maxResults": 50, "videoDuration": "long"}
             if token: p["pageToken"] = token
             d = get("search", cost=100, **p)

@@ -7,7 +7,7 @@ with the other uploads kept as "also on". Vlogs, reactions and podcasts about it
 from __future__ import annotations
 
 import re
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 from datetime import datetime
 
@@ -54,12 +54,12 @@ COMPETITIONS = [
                 "Barstool and Bob Does Sports' big-money creator tournament at Big Cedar Lodge. Episodes alternate "
                 "between Bob Does Sports, Fore Play and the official channel.",
                 ("internetinvitational", "internet invitational", "bobdoessports", "bob does sports", "foreplaygolf",
-                 "fore play golf", "foreplaypod"), first_year=2025, event_rx=None, numbered=True),
+                 "fore play golf", "foreplaypod", "barstoolsports", "barstool sports"), first_year=2025, event_rx=None, numbered=True),
     Competition("ygt", "YGT (Your Golf Tour)", r"\bygt\b|your golf tour", "YGT (Your Golf Tour)",
                 "Grant Horvat and the Bryan Bros' 16-player creator tour: team events, then a $1m finale at Wynn "
                 "Las Vegas. Episodes are split across Grant Horvat, Bryan Bros and the YGT channel.",
                 ("yourgolftour", "your golf tour", "ygt", "granthorvatgolfs", "grant horvat golf", "bryanbrosgolf",
-                 "bryan bros golf"), first_year=2026,
+                 "bryan bros golf", "braddalkegolf", "brad dalke golf"), first_year=2026,
                 events={r"pursell": "Pursell Farms", r"rams hill": "Rams Hill", r"wynn|las vegas|vegas": "Wynn Las Vegas finale"},
                 cluster_events=True),
     Competition("creator_classic", "Creator Classic", r"creator classic", None,
@@ -121,6 +121,17 @@ def classify(c: Competition, v: Video) -> dict | None:
             "finale": finale, "official": official}
 
 
+def _learn_producers(c: Competition, vids: list) -> None:
+    """A channel that posts 2+ numbered episodes of a competition (not recaps) becomes one of its producers."""
+    n = Counter()
+    for v in vids:
+        if c.rx.search(v.title) and _ep(v.title) and not EXTRA_RX.search(v.title) and (v.duration_s or 0) >= 1200:
+            n[(v.channel_name or "").lower().replace(" ", "")] += 1
+    extra = tuple(ch for ch, k in n.items() if k >= 2 and ch not in c.official_channels)
+    if extra:
+        c.official_channels = tuple(c.official_channels) + extra
+
+
 def _cluster_events(rows: list, gap_days: int = 21) -> None:
     """YGT-style stops: releases come in bursts. Name each burst after an explicit event in it, else Event N."""
     eps = sorted([r for r in rows if r[1]["role"] == "episode"], key=lambda r: r[0].published or FAR)
@@ -149,6 +160,7 @@ def build(s: Session) -> dict:
         s.execute(delete(Grouping).where(Grouping.id.in_(old)))
         s.flush()
     for c in COMPETITIONS:
+        _learn_producers(c, vids)
         hits = [(v, h) for v in vids if (h := classify(c, v))]
         if not hits:
             continue

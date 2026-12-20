@@ -491,3 +491,33 @@ def competition(gid: int):
             seasons.append({"id": sg.id, "name": sg.name, "events": ev_list, "extras": cards(s, ex[:60], hp),
                             "episodes": len(mains)})
         return {**head, "season_list": seasons}
+
+
+# ---------- discovery and collections ----------
+
+@router.get("/api/suggested")
+def suggested():
+    from . import discovery
+    with db.session() as s:
+        hp = _home_people(s)
+        out = []
+        for c in discovery.suggested_channels(s):
+            out.append({"id": c["id"], "name": c["name"], "reason": c["reason"], "items": cards(s, c["videos"], hp)})
+        handles = [x for x in (db.get_setting(s, "suggested_handles") or []) if not x.get("strong")][:20]
+        return {"channels": out, "watching": handles}
+
+
+@router.get("/api/collections")
+def collections():
+    """Formats and series big enough to be their own place: 20+ videos across 5+ channels."""
+    with db.session() as s:
+        sm = facets.summary(s)
+        out = []
+        for grp in ("series", "format"):
+            for x in sm[grp]:
+                # challenges people copy (Break 50 and its family, named series), not plain formats like match play
+                if (grp == "series" or x.get("family")) and x["videos"] >= 20 and x["channels"] >= 5:
+                    out.append({**x, "skin": skins.FORMAT if grp == "format" or x.get("family") else skins.SERIES,
+                                "href": f"#/facet/{x['key']}", "ab": x["label"][:3].upper()})
+        out.sort(key=lambda x: -x["videos"])
+        return out

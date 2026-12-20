@@ -25,13 +25,14 @@ Object.assign(window.GW_ROUTES, {
       ${ftile("#/channels", BRAND, "Channels", "UK creators, universes, on or off")}</div></div>`;
   },
   async courses() {
-    const e = await api("/explore");
+    const [e, sg] = await Promise.all([api("/explore"), api("/suggested").catch(() => ({ channels: [], watching: [] }))]);
+    const hiddenSg = JSON.parse(localStorage.getItem("gw.hiddenSuggest") || "[]");
     app.innerHTML = `<div class="wrap page"><h1>Courses</h1><div class="tiles">${e.courses.map((c) => ftile(`#/course/${c.id}`, c.skin, c.name.replace(/\s*\(.*\)/, ""), `${c.videos} videos · ${c.channels} channels · ${c.type}`)).join("")}</div></div>`;
   },
   // ---------- home: the hero carries the skin of whatever it shows ----------
   async home() {
     const kind = sessionStorage.getItem("gw.kind") || "";
-    const [h, comps] = await Promise.all([api("/home"), api("/competitions").catch(() => [])]);
+    const [h, comps, cols] = await Promise.all([api("/home"), api("/competitions").catch(() => []), api("/collections").catch(() => [])]);
     const OTHER = ["tour", "lesson", "gear", "podcast", "other"];
     let items = h.items.filter((v) => !OTHER.includes(v.kind) && (!v.ch_group || v.ch_group === "creator"));
     if (kind) items = (await api(`/feed2?${kind === "uk" ? "region=UK" : `kind=${kind}`}`)).items.filter((v) => !v.finished);
@@ -66,6 +67,8 @@ Object.assign(window.GW_ROUTES, {
           ${c.new ? `<span class="badge">${c.new} UNWATCHED</span>` : `<span class="badge glass">ALL WATCHED</span>`}</div>
           <div class="lab" style="margin-top:30px">${esc(c.name.replace(/\s*\(.*\)/, ""))}</div>
           <div class="sub">${esc(c.last_season)} · ${c.episodes} episodes · ${c.channels.length} channels</div></a>`).join("")}</div>`, `<a href="#/explore" class="small">All</a>`) : ""}
+        ${cols.length ? sec("Collections", "the same challenge, across every channel", `<div class="row">${cols.map((c) => `<a class="ft" href="${c.href}" data-focus style="${vars(c.skin)}flex:0 0 220px;min-height:130px"><div class="tex ${texClass(c.skin)}"></div>
+          <div class="lab" style="margin-top:44px">${esc(c.label)}</div><div class="sub">${c.videos} videos · ${c.channels} channels</div></a>`).join("")}</div>`) : ""}
         ${sec("Storylines", "", `<div class="row">${stories}</div>`, `<a href="#/storylines" class="small">All ${h.storylines.length}</a>`)}
         <section class="sec"><div class="sechead"><h2>New from your golfers</h2><span class="sub">${items.length} unwatched</span></div>
           <div class="chips">${HOME_FILTERS.map(([k, l]) => `<button class="chip ${k === kind ? "on" : ""}" data-kind="${k}" data-focus>${l}</button>`).join("")}</div>
@@ -140,7 +143,8 @@ Object.assign(window.GW_ROUTES, {
 
   // ---------- explore ----------
   async explore() {
-    const e = await api("/explore");
+    const [e, sg] = await Promise.all([api("/explore"), api("/suggested").catch(() => ({ channels: [], watching: [] }))]);
+    const hiddenSg = JSON.parse(localStorage.getItem("gw.hiddenSuggest") || "[]");
     app.innerHTML = `<div class="wrap page"><h1>Explore</h1>
       <input id="q" data-focus placeholder="Filter formats, series, courses…" style="width:100%;height:46px;border-radius:14px;border:1px solid var(--line);background:var(--surface);padding:0 14px;margin-top:6px">
       <div id="ex">
@@ -152,8 +156,16 @@ Object.assign(window.GW_ROUTES, {
       ${sec("Stakes and twists", "", `<div class="chips wrap">${e.stakes.map((s) => `<a class="chip" href="#/facet/${s.key}" data-focus data-name="${esc(s.label)}">${esc(s.label)} <span class="n">${s.videos}</span></a>`).join("")}</div>`)}
       ${sec("Where they played", `${e.courses.length} courses`, `<div class="row">${e.courses.map((c) => `<a class="ft" href="#/course/${c.id}" data-focus data-name="${esc(c.name)}" style="${vars(c.skin)}flex:0 0 190px;min-height:120px"><div class="tex ${texClass(c.skin)}"></div><div class="lab" style="font-size:18px;margin-top:40px">${esc(c.name.replace(/\s*\(.*\)/, ""))}</div><div class="sub">${c.videos} videos · ${esc(c.type)}</div></a>`).join("")}</div>`)}
       ${sec("Beyond the matches", "", `<div class="tiles">${e.beyond.map((b) => ftile(b.href, b.skin, b.label, `${b.videos.toLocaleString()} videos`)).join("")}</div>`)}
+      ${sg.channels.filter((c) => !hiddenSg.includes(c.id)).length ? sec("Suggested channels", "found around your golfers, with the reason", sg.channels.filter((c) => !hiddenSg.includes(c.id)).map((c) => `<div class="panel" style="margin-top:8px" data-name="${esc(c.name)}">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:10px"><div><b>${esc(c.name)}</b><div class="muted small">${esc(c.reason)}</div></div>
+        <span><a class="chip" href="https://www.youtube.com/channel/${c.id}" target="_blank" rel="noopener">On YouTube</a> <button class="chip" data-hidesg="${c.id}" data-focus>Not for me</button></span></div>
+        <div class="row" style="margin-top:8px">${c.items.map((v) => card(v)).join("")}</div></div>`).join("")) : ""}
+      ${sg.watching.length ? `<p class="muted small">Also watching: ${sg.watching.slice(0, 8).map((w) => `@${esc(w.handle)} (${w.videos})`).join(", ")}. They join the suggestions once they turn up in 3 videos.</p>` : ""}
       ${sec("How it all connects", "", `<a class="ft" href="#/map" data-focus style="${vars(BRAND)}min-height:110px"><div class="tex"></div><div class="lab">Who plays whom</div><div class="sub">The connections map, across every channel</div></a>`)}
       </div></div>`;
+    app.querySelectorAll("[data-hidesg]").forEach((b) => b.onclick = () => {
+      hiddenSg.push(b.dataset.hidesg); localStorage.setItem("gw.hiddenSuggest", JSON.stringify(hiddenSg)); b.closest(".panel").remove();
+    });
     $("#q").oninput = (ev) => {
       const q = ev.target.value.trim().toLowerCase();
       app.querySelectorAll("#ex [data-name], #ex .ft").forEach((el) => { el.style.display = !q || (el.dataset.name || el.textContent).toLowerCase().includes(q) ? "" : "none"; });

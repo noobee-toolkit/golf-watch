@@ -25,7 +25,10 @@ EXTRA_HANDLES = {  # more sources; unknown handles are skipped by the pull
     "GolfMates": "creator", "JoshKelleyGolf": "creator", "GabbyGolfGirl": "creator", "WesleyBryanGolf": "creator",
     "MytchGatesGolf": "creator", "fatperezgolf": "creator", "TubesGolf": "creator", "TheGolfersJournal": "media",
     "NoLayingUp": "media", "LIVGolf": "tour", "TGLgolf": "tour", "TheOpen": "tour", "LPGA": "tour",
-    "PGATOURChampions": "tour", "KornFerryTour": "tour", "SixPackGolfTour": "creator",
+    "PGATOURChampions": "tour", "KornFerryTour": "tour", "SixPackGolfTour": "creator", "braddalkegolf": "creator",
+    "AsianTourTV": "tour", "SolheimCup": "tour", "PresidentsCup": "tour", "HotelPlannerTour": "tour",
+    # partners: broad channels that co-publish competitions; only competition videos are kept from these
+    "barstoolsports": "partner",
 }
 SEARCHES = ["Internet Invitational episode", "Your Golf Tour YGT episode", "YGT Event", "Creator Classic golf",
             "Two-Man YouTube Golf Tournament", "UK Creator Major golf", "Good Good Major", "Break 50 golf"]
@@ -33,12 +36,21 @@ UNIVERSE_CHANNELS = {"internetinvitational": "Internet Invitational", "internet 
                      "yourgolftour": "YGT (Your Golf Tour)", "your golf tour": "YGT (Your Golf Tour)"}
 
 
-def write_plan(s: Session) -> Path:
+def write_plan(s: Session, mode: str = "full") -> Path:
+    """mode full: every channel's whole back catalogue (weekly). mode recent: each channel's latest 50 (daily)."""
+    from . import db, discovery
+    discovery.save(s)
     chans = [{"id": c.id, "name": c.name, "group": c.group}
              for c in s.scalars(select(Channel).where(Channel.enabled.is_(True), ~Channel.id.startswith("?")))]
+    extra = dict(EXTRA_HANDLES)
+    for x in (db.get_setting(s, "suggested_handles") or [])[:25]:
+        if x.get("strong"):
+            extra.setdefault(x["handle"], "discovered")
     PLAN.parent.mkdir(parents=True, exist_ok=True)
-    PLAN.write_text(json.dumps({"channels": chans, "extra_handles": EXTRA_HANDLES, "searches": SEARCHES,
-                                "full_groups": ["creator", "lessons"], "recent_days": {"tour": 730, "media": 730}}))
+    PLAN.write_text(json.dumps({"mode": mode, "channels": chans, "extra_handles": extra,
+                                "searches": SEARCHES if mode == "full" else SEARCHES[:4],
+                                "full_groups": ["creator", "lessons", "discovered"],
+                                "recent_days": {"tour": 730, "media": 730, "partner": 730}}))
     return PLAN
 
 
@@ -82,6 +94,8 @@ def load(s: Session, path: Path) -> dict:
         if it.get("live") in ("upcoming", "live"):
             continue
         cid = it.get("channel_id")
+        if cid in known and known[cid].group == "partner" and not any(rx.search(it.get("title") or "") for rx in comp_rx):
+            continue  # a partner channel: only its competition videos
         if cid not in known:
             # from a search or someone else's playlist: keep only competition episodes, under a guest channel
             if not any(rx.search(it.get("title") or "") for rx in comp_rx):
