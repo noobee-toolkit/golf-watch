@@ -47,7 +47,7 @@ jobs:
       - name: New videos, details, sponsor skips, storylines, courses, gear, lessons
         run: |
           python -m gw fetch || true
-          if [ -n "$YOUTUBE_API_KEY" ]; then python -m gw details || true; fi
+          if [ -n "$YOUTUBE_API_KEY" ]; then python -m gw details || true; python -m gw avatars || true; fi
           python -m gw sponsors || true
           python -m gw all || true
       - name: Keep the database

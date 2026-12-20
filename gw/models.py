@@ -34,6 +34,8 @@ class Channel(Base):
     universe_id: Mapped[int | None] = mapped_column(ForeignKey("universe.id"))
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
     last_fetched: Mapped[datetime | None] = mapped_column(DateTime)
+    avatar: Mapped[str | None] = mapped_column(String(300))  # channel picture URL (YouTube)
+    banner: Mapped[str | None] = mapped_column(String(300))  # channel banner URL, when it has one
     universe: Mapped[Universe | None] = relationship()
 
 

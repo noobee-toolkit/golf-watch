@@ -66,6 +66,8 @@ def build(out: str = "site", app_remote: str | None = None) -> dict:
     from . import api_explore as _ax, facets as _fx
     _fx._cache["frozen"] = True
     _ax._HP["frozen"] = True
+    _ax._pic("")
+    _ax._PIC["frozen"] = True
     for p in paths:
         r = c.get("/api" + p)
         if r.status_code != 200:

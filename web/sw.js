@@ -1,7 +1,7 @@
 // Golf Watch offline copy: the app shell and the last library pages you opened stay on the device,
 // so browsing works with no signal. Everything is fetched fresh when there is a connection.
-const C = "gw-v3";
-const SHELL = ["./", "style.css", "app.js", "app2.js", "pages.js", "static.js", "manifest.webmanifest", "icon.svg", "icon-192.png"];
+const C = "gw-v4";
+const SHELL = ["./", "style.css", "art.js", "app.js", "app2.js", "pages.js", "static.js", "manifest.webmanifest", "icon.svg", "icon-192.png"];
 self.addEventListener("install", (e) => { self.skipWaiting(); e.waitUntil(caches.open(C).then((c) => c.addAll(SHELL)).catch(() => {})); });
 self.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((ks) => Promise.all(ks.filter((k) => k !== C).map((k) => caches.delete(k)))).then(() => self.clients.claim())));
 self.addEventListener("fetch", (e) => {

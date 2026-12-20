@@ -74,7 +74,7 @@ function paint(k) { // the page takes the skin of what it's about
   document.querySelector('meta[name="theme-color"]')?.setAttribute("content", k.s1);
 }
 const texClass = (k) => ({ pin: "pin", links: "links", park: "park" }[k?.tex] || "");
-const av = (p, size = 56, ring) => `<span class="av" style="--pc:${p.skin.ac};--s:${size}px${ring ? `;--ring:${p.skin.ac}` : ""}">${esc(p.ini)}</span>`;
+const av = (p, size = 56, ring) => (p.img && window.artFace?.(p, size)) || `<span class="av" style="--pc:${p.skin.ac};--s:${size}px${ring ? `;--ring:${p.skin.ac}` : ""}">${esc(p.ini)}</span>`;
 
 // ---------- cards ----------
 function card(v, wide = false) {

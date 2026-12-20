@@ -5,6 +5,7 @@
   import-research FILE      load the research set (golfwatch_research_2026-12-19.json)
   catalogue-plan            write data/import/plan.json for tools/catalogue_pull.py
   catalogue-load FILE       load a catalogue pull (full back catalogues)
+  avatars [--force]         channel pictures and banners (Data API, 1 unit per 50)
   competitions              rebuild competitions: seasons, events, episodes
   resolve-channels          turn imported channel names into YouTube channel ids (Data API)
   fetch                     latest uploads from channel feeds (free)
@@ -75,6 +76,9 @@ def main(argv: list[str]) -> int:
         from . import series
         with db.session() as s:
             print(series.build(s))
+    elif cmd == "avatars":
+        from . import avatars
+        avatars.run(force="--force" in argv)
     elif cmd == "fetch":
         with db.session() as s:
             print("new videos:", pipeline.fetch_feeds(s))

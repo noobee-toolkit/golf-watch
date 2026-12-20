@@ -2,8 +2,8 @@
 const SF = () => !$("#spoiler").hidden;
 const back = `<a class="iconbtn" href="javascript:history.back()" data-focus aria-label="Back" style="position:absolute;left:14px;top:72px;z-index:3"><svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 6l-6 6 6 6"/></svg></a>`;
 const sec = (title, sub, body, right = "") => `<section class="sec"><div class="sechead"><h2>${title}</h2>${right || (sub ? `<span class="sub">${sub}</span>` : "")}</div>${body}</section>`;
-const heroBox = (k, mark, inner, { tex, split, h } = {}) => `<div class="hero" style="${vars(k)}${split ? `--t1:${split.s1};--t2:${split.s2};` : ""}${h ? `min-height:${h}px` : ""}">
-  <div class="tex drift ${split ? "split" : tex ?? texClass(k)}"></div>${mark ? `<div class="mark" aria-hidden="true">${esc(mark)}</div>` : ""}<div class="scrim"></div>
+const heroBox = (k, mark, inner, { tex, split, h, art: a } = {}) => `<div class="hero" style="${vars(k)}${split ? `--t1:${split.s1};--t2:${split.s2};` : ""}${h ? `min-height:${h}px` : ""}">
+  ${a ? a : `<div class="tex drift ${split ? "split" : tex ?? texClass(k)}"></div>${mark ? `<div class="mark" aria-hidden="true">${esc(mark)}</div>` : ""}`}<div class="scrim"></div>
   ${back}<div class="body">${inner}</div></div>`;
 const ftile = (href, k, lab, sub) => `<a class="ft" href="${href}" data-focus style="${vars(k)}"><div class="tex ${texClass(k)}"></div><div class="lab">${esc(lab)}</div><div class="sub">${sub}</div></a>`;
 const compLi = (x) => `<a class="li" href="#/competition/${x.id}" data-focus style="${vars(x.skin)}"><span class="av" style="--pc:${x.skin.ac};--s:44px;border-radius:12px;font-size:13px">${esc(x.ab)}</span>
@@ -46,13 +46,14 @@ Object.assign(window.GW_ROUTES, {
         <div class="meta">${esc(s.channel)} · ${hms(s.duration_s)} · ${ago(s.published)}</div>
         <div class="actions"><a class="btn primary" href="#/watch/${s.id}" data-focus>▶ Watch</a>
           <a class="btn" href="#/watch/${s.id}?golf=1" data-focus>Just the golf</a></div>
-        <div class="dots">${h.hero.map((_, m) => `<button aria-label="Show ${m + 1}" data-dot="${m}" class="${m === n ? "on" : ""}"></button>`).join("")}</div>`).replace(back, "");
+        <div class="dots">${h.hero.map((_, m) => `<button aria-label="Show ${m + 1}" data-dot="${m}" class="${m === n ? "on" : ""}"></button>`).join("")}</div>`,
+        { art: art({ seed: s.id, skin: s.skin, ids: [s.id], faces: (s.faces || []).length >= 2 ? s.faces : [], kind: "hero", label: (s.mark || "").replace(/\n/g, " ") }) }).replace(back, "");
     };
     const faves = h.faves.map((p) => `<a class="fave" href="#/person/${p.id}" data-focus style="--ring:${p.new ? p.skin.ac : "var(--line)"}">${av(p, 56)}${p.new ? `<span class="n">${p.new}</span>` : ""}<span>${esc(p.name)}</span></a>`).join("");
     const stories = h.storylines.map((st) => {
       const [a, b] = st.people;
       return `<a class="ft" href="#/group/${st.id}" data-focus style="${vars(st.skin)}${b ? `--t1:${b.skin.s1};--t2:${b.skin.s2};` : ""}flex:0 0 260px;min-height:150px">
-        <div class="tex split"></div><div style="display:flex;justify-content:space-between;align-items:flex-start">
+        ${art({ seed: "st" + st.id, skin: st.skin, faces: st.people, ids: (st.video_ids || []).slice(-4).reverse(), kind: "story" })}<div style="display:flex;justify-content:space-between;align-items:flex-start">
         <span style="display:flex">${st.people.map((p, n) => `<span style="margin-left:${n ? -10 : 0}px">${av(p, 40)}</span>`).join("")}</span>
         ${st.new ? `<span class="badge">${st.new} UNWATCHED</span>` : ""}</div>
         <div class="lab" style="margin-top:34px">${esc(st.people.map((p) => p.name.split(" ").pop()).join(" vs "))}</div>
@@ -63,11 +64,11 @@ Object.assign(window.GW_ROUTES, {
         <div class="row faves" aria-label="Favourites">${faves}</div>
         ${h.continue.length ? sec("Continue", "", `<div class="row">${h.continue.map((v) => card(v)).join("")}</div>`) : ""}
         ${comps.length ? sec("Competitions", "every episode, from every channel, in order", `<div class="row">${comps.map((c) => `<a class="ft" href="#/competition/${c.id}" data-focus style="${vars(c.skin)}flex:0 0 260px;min-height:150px">
-          <div class="tex ${texClass(c.skin)}"></div><div style="display:flex;justify-content:space-between;align-items:flex-start"><span class="av" style="--pc:${c.skin.ac};--s:40px;border-radius:10px;font-size:13px">${esc(c.ab)}</span>
+          ${art({ seed: "c" + c.id, skin: c.skin, ids: [...(c.episode_ids || [])].reverse().slice(0, 5), kind: "comp", label: c.ab })}<div style="display:flex;justify-content:space-between;align-items:flex-start"><span class="av" style="--pc:${c.skin.ac};--s:40px;border-radius:10px;font-size:13px">${esc(c.ab)}</span>
           ${c.new ? `<span class="badge">${c.new} UNWATCHED</span>` : `<span class="badge glass">ALL WATCHED</span>`}</div>
           <div class="lab" style="margin-top:30px">${esc(c.name.replace(/\s*\(.*\)/, ""))}</div>
           <div class="sub">${esc(c.last_season)} · ${c.episodes} episodes · ${c.channels.length} channels</div></a>`).join("")}</div>`, `<a href="#/explore" class="small">All</a>`) : ""}
-        ${cols.length ? sec("Collections", "the same challenge, across every channel", `<div class="row">${cols.map((c) => `<a class="ft" href="${c.href}" data-focus style="${vars(c.skin)}flex:0 0 220px;min-height:130px"><div class="tex ${texClass(c.skin)}"></div>
+        ${cols.length ? sec("Collections", "the same challenge, across every channel", `<div class="row">${cols.map((c) => `<a class="ft" href="${c.href}" data-focus style="${vars(c.skin)}flex:0 0 220px;min-height:130px">${art({ seed: c.key, skin: c.skin, ids: c.ids || [], kind: "collection", label: c.label })}
           <div class="lab" style="margin-top:44px">${esc(c.label)}</div><div class="sub">${c.videos} videos · ${c.channels} channels</div></a>`).join("")}</div>`) : ""}
         ${sec("Storylines", "", `<div class="row">${stories}</div>`, `<a href="#/storylines" class="small">All ${h.storylines.length}</a>`)}
         <section class="sec"><div class="sechead"><h2>New from your golfers</h2><span class="sub">${items.length} unwatched</span></div>
@@ -107,7 +108,7 @@ Object.assign(window.GW_ROUTES, {
         ${g.people.map((p, n) => `${n ? `<div style="text-align:center"><span class="veil" style="font-size:30px;padding:6px 14px">? – ?</span><br><button class="reveal" id="rev">Reveal record</button></div>` : ""}
         <a href="#/person/${p.id}" data-focus style="text-align:center;color:var(--text)">${av(p, 76)}<div class="display" style="font-size:24px;margin-top:8px">${esc(p.name.split(" ").pop().toUpperCase())}</div></a>`).join("")}</div>
       <div class="actions"><a class="btn ac" href="#/watch/${(g.series?.items[0] || g.rest[0])?.id}" data-focus>▶ Watch in order</a><span class="btn">${g.unwatched} unwatched</span></div>`,
-      { split: b, h: 430 }) + `<div class="wrap">
+      { split: b, h: 430, art: art({ seed: "g" + id, skin: a, faces: g.people, ids: [...(g.series?.items || []), ...(g.rest || [])].slice(0, 3).map((v) => v.id), kind: "story" }) }) + `<div class="wrap">
       ${g.series ? sec(esc(g.series.label), `Official series · ${g.series.items.length} matches`, timeline(g.series.items)) : ""}
       ${g.rest.length ? sec(g.series ? "Since then" : "Every meeting", "Grouped by Golf Watch", timeline(g.rest)) : ""}
       ${g.confirmed ? "" : `<div class="panel sec"><b>Is this right?</b><p class="muted small">Golf Watch found these by itself. Confirm or fix it in Review.</p><a class="btn ac" href="#/review" data-focus>Open Review</a></div>`}</div>`;
@@ -130,7 +131,7 @@ Object.assign(window.GW_ROUTES, {
     const hc = p.handicap.index != null ? p.handicap.index.toFixed(1) : "–";
     app.innerHTML = heroBox(p.skin, p.ini, `${av(p, 76)}
       <div class="eyebrow" style="color:var(--hi);margin-top:14px">Player</div><h1 style="font-size:58px;margin-top:2px">${esc(p.name.toUpperCase())}</h1>
-      <div class="actions"><a class="btn ac" href="#/watch/${p.latest[0]?.id}" data-focus>▶ Latest</a></div>`, { h: 400 }) + `<div class="wrap">
+      <div class="actions"><a class="btn ac" href="#/watch/${p.latest[0]?.id}" data-focus>▶ Latest</a></div>`, { h: 400, art: art({ seed: "p" + p.name, skin: p.skin, faces: [p], ids: p.latest.slice(0, 3).map((v) => v.id), kind: p.img ? "person" : "comp", label: p.ini }) }) + `<div class="wrap">
       <div class="stats" style="margin-top:6px"><div class="stat"><b>${p.videos}</b><span>videos with ${esc(p.name.split(" ")[0])}</span></div>
         <div class="stat"><b>${p.channels}</b><span>channels</span></div>
         <div class="stat"><b style="color:var(--ac)">${hc}</b><span>on-camera handicap${p.handicap.index == null ? `, needs ${p.handicap.needed} rounds` : ""}</span></div></div>
@@ -234,7 +235,7 @@ Object.assign(window.GW_ROUTES, {
         ${s.extras.length > 12 ? `<button class="btn" id="moreex" data-focus style="margin-top:10px">Show all ${s.extras.length}</button>` : ""}`) : ""}`;
     app.innerHTML = heroBox(c.skin, c.ab, `<div class="eyebrow" style="color:var(--ac)">Competition${c.universe_id ? ` · <a href="#/universe/${c.universe_id}" style="color:inherit">universe</a>` : ""}</div>
       <h1 style="font-size:54px;margin-top:4px">${esc(c.name.toUpperCase())}</h1><p class="meta">${esc(c.blurb)}</p>
-      <div class="actions"><a class="btn ac" id="inorder" href="#" data-focus>${watched ? "Carry on in order" : "Watch in order"}</a></div>`, { h: 400 }) + `<div class="wrap">
+      <div class="actions"><a class="btn ac" id="inorder" href="#" data-focus>${watched ? "Carry on in order" : "Watch in order"}</a></div>`, { h: 400, art: art({ seed: "c" + c.id, skin: c.skin, ids: c.season_list.flatMap((x) => x.events.flatMap((ev) => ev.episodes.map((e) => e.card.id))).reverse().slice(0, 5), kind: "hero", label: c.ab }) }) + `<div class="wrap">
       <div class="stats" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="stat"><b>${c.seasons}</b><span>season${c.seasons === 1 ? "" : "s"}</span></div><div class="stat"><b>${c.episodes}</b><span>episodes</span></div>
         <div class="stat"><b>${watched}/${all.length}</b><span>watched</span></div><div class="stat"><b>${c.channels.length}</b><span>channels</span></div></div>
       ${c.season_list.length > 1 ? `<div class="chips" style="margin-top:14px">${c.season_list.map((s) => `<button class="chip${s.id === want ? " on" : ""}" data-s="${s.id}" data-focus>${esc(s.name)}</button>`).join("")}</div>` : ""}

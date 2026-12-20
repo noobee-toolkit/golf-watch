@@ -22,6 +22,18 @@ router = APIRouter()
 # ---------- shared helpers ----------
 
 _HP: dict = {}
+_PIC: dict = {}
+
+
+def _pic(name: str) -> str | None:
+    """A player's picture (their channel's), cached like _HP."""
+    import time as _t
+    if _PIC.get("v") is None or not (_PIC.get("frozen") or _t.time() - _PIC["t"] < 60):
+        from . import avatars
+        with db.session() as s2:
+            _PIC["v"] = avatars.person_pictures(s2)
+        _PIC["t"] = _t.time()
+    return _PIC["v"].get(name)
 
 
 def _home_people(s) -> dict[str, str]:
@@ -86,7 +98,7 @@ def _videos(s, ids, order_recent=True, limit=None) -> list[Video]:
 
 
 def _person_card(name: str, extra: dict | None = None) -> dict:
-    return {"name": name, "ini": skins.initials(name), "skin": skins.person(name), **(extra or {})}
+    return {"name": name, "ini": skins.initials(name), "skin": skins.person(name), "img": _pic(name), **(extra or {})}
 
 
 def _pair_names(g: Grouping) -> list[str]:
@@ -140,6 +152,7 @@ def home():
             c["badge"], c["kind_line"] = "NEW IN YOUR STORYLINE", st["name"]
             c["big"] = " vs ".join(n.split()[-1] for n in _pair_names(g)).upper() or c["title"]
             c["mark"] = "\n".join(skins.initials(n) for n in _pair_names(g))
+            c["faces"] = [{"img": _pic(n), "skin": skins.person(n), "ini": skins.initials(n)} for n in _pair_names(g)]
             c["skin"] = c["skin"]
             hero.append(c)
         creator = [c for c in items if c["kind"] not in ("tour", "lesson", "gear", "podcast", "other") and c.get("ch_group") in (None, "creator")]
@@ -157,6 +170,7 @@ def home():
             h["kind_line"] = c["kind_label"]
             h["big"] = " vs ".join(n.split()[-1] for n in c["people"][:2]).upper() if len(c["people"]) > 1 else ""
             h["mark"] = "\n".join(skins.initials(n) for n in c["people"][:2]) or skins.initials(c["channel"])
+            h["faces"] = [{"img": _pic(n), "skin": skins.person(n), "ini": skins.initials(n)} for n in c["people"][:2]]
             hero.append(h)
         return {"hero": hero, "faves": faves, "storylines": stories[:8], "items": items, "continue": cards(
             s, _videos(s, [c["id"] for c in f["continue"]]), hp), "spoiler_free": db.get_setting(s, "spoiler_free")}
@@ -192,6 +206,7 @@ def explore():
             series.append({"key": f"g{g.id}", "label": g.name, "videos": len(g.items), "type": "found",
                            "href": f"#/group/{g.id}", "skin": skins.person(names[0]) if names else skins.SERIES,
                            "ab": "-".join(skins.initials(n)[0] for n in names) or "S",
+                           "faces": [{"img": _pic(n), "skin": skins.person(n), "ini": skins.initials(n)} for n in names],
                            "blurb": f"{len(g.items)} shared videos · {len({i.video.channel_name for i in g.items})} channels"})
         series.sort(key=lambda x: (["competition", "universe", "format", "series", "found"].index(x["type"]), -x["videos"]))
         courses = facets.courses_summary(s)
@@ -224,7 +239,7 @@ def facet(key: str, limit: int = 120):
         orig = facets.ORIGINALS.get(key)
         if orig:
             mine = [v for v in vids if orig.split()[-1].lower() in (v.channel_name or "").lower()]
-            out["original"] = {"name": orig, "videos": len(mine), "skin": skins.person(orig), "ini": skins.initials(orig)}
+            out["original"] = {"name": orig, "videos": len(mine), "skin": skins.person(orig), "ini": skins.initials(orig), "img": _pic(orig)}
             out["by_channel"] = [c for c in out["by_channel"] if orig.split()[-1].lower() not in c["channel"].lower()]
         if f.family or key == "break_x":
             fam = f.family or key
@@ -368,7 +383,7 @@ def connected(vid: str):
         ppl = [vp.person for vp in v.people]
         for p in ppl[:4]:
             out.append({"k": "PLAYER", "v": p.name, "sub": "all their videos", "href": f"#/person/{p.id}", "skin": skins.person(p.name),
-                        "ini": skins.initials(p.name)})
+                        "ini": skins.initials(p.name), "img": _pic(p.name)})
         order = ["COMPETITION", "PARTS", "SERIES", "RIVALRY", "FORMAT", "STAKES", "COURSE", "GEAR SEEN", "PLAYER"]
         out.sort(key=lambda x: order.index(x["k"]))
         hp = _home_people(s)
@@ -394,7 +409,7 @@ def player(pid: int):
         groups = {tuple(sorted(_pair_names(g))): g.id for g in s.scalars(select(Grouping).where(Grouping.kind == "storyline"))}
         idx = facets.index(s)
         fmts = Counter(k for v in ids for k in idx["by_video"].get(v, []) if facets.BY_KEY[k].group in ("format", "stakes"))
-        return {**info, "skin": skins.person(p.name), "ini": skins.initials(p.name), "videos": len(ids),
+        return {**info, "skin": skins.person(p.name), "ini": skins.initials(p.name), "img": _pic(p.name), "videos": len(ids),
                 "channels": len(info["appearances"]),
                 "rivals": [{**_person_card(n, {"id": pidmap.get(n), "meetings": c,
                                                "group": groups.get(tuple(sorted((p.name, n))))})} for n, c in rivals[:8]],
@@ -519,6 +534,18 @@ def suggested():
         return {"channels": out, "watching": handles}
 
 
+def _facet_sample(s, key: str, n: int = 6) -> list[str]:
+    """Most-viewed long videos in a facet, for artwork."""
+    try:
+        ids = facets.index(s)["by_key"].get(key, [])
+    except Exception:
+        return []
+    vs = _videos(s, list(ids))
+    vs = [v for v in vs if not v.is_short]
+    vs.sort(key=lambda v: -(v.views or 0))
+    return [v.id for v in vs[:n]]
+
+
 @router.get("/api/collections")
 def collections():
     """Formats and series big enough to be their own place: 20+ videos across 5+ channels."""
@@ -530,6 +557,7 @@ def collections():
                 # challenges people copy (Break 50 and its family, named series), not plain formats like match play
                 if (grp == "series" or x.get("family")) and x["videos"] >= 20 and x["channels"] >= 5:
                     out.append({**x, "skin": skins.FORMAT if grp == "format" or x.get("family") else skins.SERIES,
-                                "href": f"#/facet/{x['key']}", "ab": x["label"][:3].upper()})
+                                "href": f"#/facet/{x['key']}", "ab": x["label"][:3].upper(),
+                                "ids": _facet_sample(s, x["key"])})
         out.sort(key=lambda x: -x["videos"])
         return out
