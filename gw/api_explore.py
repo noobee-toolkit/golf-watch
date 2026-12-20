@@ -21,8 +21,20 @@ router = APIRouter()
 
 # ---------- shared helpers ----------
 
+_HP: dict = {}
+
+
 def _home_people(s) -> dict[str, str]:
-    """Channel name -> the player whose channel it is ('Peter Finch Golf' -> 'Peter Finch')."""
+    """Channel name -> the player whose channel it is ('Peter Finch Golf' -> 'Peter Finch'). Kept for a minute."""
+    import time as _t
+    if _HP.get("v") is not None and (_HP.get("frozen") or _t.time() - _HP["t"] < 60):
+        return _HP["v"]
+    _HP["v"] = out = _home_people_build(s)
+    _HP["t"] = _t.time()
+    return out
+
+
+def _home_people_build(s) -> dict[str, str]:
     people = [p.name for p in s.scalars(select(Person))]
     out = {}
     for (ch,) in s.execute(select(Video.channel_name).distinct()):

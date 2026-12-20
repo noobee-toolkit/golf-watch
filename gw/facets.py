@@ -87,7 +87,7 @@ _cache: dict = {"t": 0.0}
 
 def index(s) -> dict:
     """{facet key: [video ids]}, plus per-video facet keys. Cached for 5 minutes."""
-    if time.time() - _cache["t"] < 300 and "by_key" in _cache:
+    if "by_key" in _cache and (_cache.get("frozen") or time.time() - _cache["t"] < 300):
         return _cache
     by_key: dict[str, list[str]] = defaultdict(list)
     by_video: dict[str, list[str]] = defaultdict(list)
