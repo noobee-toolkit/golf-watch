@@ -66,7 +66,7 @@ document.addEventListener("keydown", (e) => {
 function card(v) {
   const part = v.group ? `<div class="tag">${esc(v.group.kind === "storyline" ? "Storyline" : "Part")} ${v.group.part} of ${v.group.of}</div>` : "";
   return `<a class="card" href="#/watch/${v.id}" data-focus>
-    <div class="thumbwrap"><div class="thumb ${v.blur_thumb ? "blur" : ""}" style="background-image:url('${v.thumb}')"></div>
+    <div class="thumbwrap"><div class="thumb ${v.blur_thumb && localStorage.getItem("gw.blurThumbs") === "1" ? "blur" : ""}" style="background-image:url('${v.thumb}')"></div>
       ${v.duration_s ? `<span class="dur">${hms(v.duration_s)}</span>` : ""}</div>
     ${v.progress ? `<div class="bar"><i style="width:${Math.min(100, v.progress * 100).toFixed(0)}%"></i></div>` : ""}
     <div class="meta">${part}<div class="t ${v.masked ? "masked" : ""}">${esc(v.title)}</div>
@@ -274,8 +274,9 @@ async function settings() {
   const [s, us] = await Promise.all([api("/settings"), api("/universes")]);
   const row = (label, key, on) => `<div class="toggle"><span>${label}</span><button class="chip ${on ? "on" : ""}" data-key="${key}" data-focus>${on ? "On" : "Off"}</button></div>`;
   app.innerHTML = `<h1>Settings</h1><div class="panel">
-    ${row("Spoiler-free (hide results, scores and telling thumbnails until watched)", "spoiler_free", s.spoiler_free)}
+    ${row("Spoiler-free (hide results and scores in titles until watched)", "spoiler_free", s.spoiler_free)}
     ${row("Hide Shorts", "hide_shorts", s.hide_shorts)}
+    <div class="toggle"><span>Blur thumbnails of unwatched videos (some show the result)</span><button class="chip ${localStorage.getItem("gw.blurThumbs") === "1" ? "on" : ""}" id="blur" data-focus>${localStorage.getItem("gw.blurThumbs") === "1" ? "On" : "Off"}</button></div>
     <div class="toggle"><span>Channels: UK creators, universes, on or off</span><a class="chip" href="#/channels" data-focus>Open</a></div>
     <div class="toggle"><span>Prefer offline copies when saved</span><button class="chip ${localStorage.getItem("gw.preferOffline") !== "0" ? "on" : ""}" id="poff" data-focus>${localStorage.getItem("gw.preferOffline") !== "0" ? "On" : "Off"}</button></div>
     <div class="toggle"><span>TV layout on this device</span><button class="chip ${TV ? "on" : ""}" id="tv" data-focus>${TV ? "On" : "Off"}</button></div></div>
@@ -283,6 +284,7 @@ async function settings() {
     <p class="muted small">Video plays in YouTube's own player. YouTube's own ads only go away with YouTube Premium; sponsor reads are skipped using SponsorBlock.</p>`;
   app.querySelectorAll("[data-key]").forEach((b) => b.onclick = async () => { await api("/settings", { method: "PUT", body: JSON.stringify({ [b.dataset.key]: !b.classList.contains("on") }) }); settings(); });
   app.querySelectorAll("[data-u]").forEach((b) => b.onclick = async () => { await api(`/universes/${b.dataset.u}?enabled=${!b.classList.contains("on")}`, { method: "PUT" }); settings(); });
+  $("#blur").onclick = () => { localStorage.setItem("gw.blurThumbs", localStorage.getItem("gw.blurThumbs") === "1" ? "0" : "1"); settings(); };
   $("#poff").onclick = () => { localStorage.setItem("gw.preferOffline", localStorage.getItem("gw.preferOffline") === "0" ? "1" : "0"); settings(); };
   $("#tv").onclick = () => { location.href = "/?tv=" + (TV ? "0" : "1"); };
 }

@@ -61,12 +61,13 @@ def backfill(s: Session, max_per_channel: int = 300) -> int:
 def fill_details(s: Session, limit: int = 20000) -> int:
     """Durations and full descriptions for videos that lack them."""
     client = httpx.Client(timeout=30)
-    ids = list(s.scalars(select(Video.id).where(Video.duration_s.is_(None)).limit(limit)))
+    from sqlalchemy import or_
+    ids = list(s.scalars(select(Video.id).where(or_(Video.duration_s.is_(None), Video.description.is_(None))).limit(limit)))
     got = ytapi.details(client, ids)
     for vid, d in got.items():
         v = s.get(Video, vid)
         v.duration_s = d["duration_s"]
-        v.description = v.description or d["description"]
+        v.description = v.description or d["description"] or ""
         v.is_short = d["duration_s"] <= 180
     return len(got)
 

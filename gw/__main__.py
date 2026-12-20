@@ -116,7 +116,9 @@ def main(argv: list[str]) -> int:
                                                    - __import__("datetime").timedelta(days=3))):
                 tag_video(s, v, people)
             s.flush()
-            return {"multipart": stitch.save_multiparts(s), "storylines": stitch.propose_storylines(s),
+            details = pipeline.fill_details(s)
+            s.flush()
+            return {"details": details, "multipart": stitch.save_multiparts(s), "storylines": stitch.propose_storylines(s),
                     "courses": courses.link_courses(s), "products": products.link_products(s),
                     "lessons": lessons.tag_lessons(s)}
 
