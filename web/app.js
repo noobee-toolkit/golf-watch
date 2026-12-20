@@ -40,6 +40,7 @@ function moveFocus(dir) {
   const cur = document.activeElement?.hasAttribute?.("data-focus") ? document.activeElement : null;
   const all = focusables();
   if (!cur) { all[0]?.focus(); return; }
+  if (cur.id === "screen" && dir === "down") { const f = document.querySelector(".controls [data-focus]"); if (f) { f.focus({ preventScroll: true }); return; } }
   const a = cur.getBoundingClientRect(), ac = { x: a.left + a.width / 2, y: a.top + a.height / 2 };
   let best = null, bestScore = Infinity;
   for (const el of all) {
@@ -48,19 +49,66 @@ function moveFocus(dir) {
     const dx = bc.x - ac.x, dy = bc.y - ac.y;
     const ok = { left: dx < -4, right: dx > 4, up: dy < -4, down: dy > 4 }[dir];
     if (!ok) continue;
-    const main = dir === "left" || dir === "right" ? Math.abs(dx) : Math.abs(dy);
-    const cross = dir === "left" || dir === "right" ? Math.abs(dy) : Math.abs(dx);
-    const navJump = !!cur.closest("#nav") !== !!el.closest("#nav") && (dir === "up" || dir === "down") ? 5000 : 0;
-    const score = main + cross * 2.5 + navJump;
+    // left/right only within the same row (or out to the side menu): never a jump to another row
+    if ((dir === "left" || dir === "right") && !el.closest("#nav") && (b.bottom <= a.top + 4 || b.top >= a.bottom - 4)) continue;
+    const horiz = dir === "left" || dir === "right";
+    // distance along the move, and how far apart the two are across it (0 when they line up)
+    const main = horiz ? Math.abs(dx) : Math.abs(dy);
+    const gap = (p0, p1, q0, q1) => Math.max(0, q0 - p1, p0 - q1);
+    const cross = horiz ? Math.abs(dy) : gap(a.left, a.right, b.left, b.right);
+    const lean = horiz ? 0 : Math.abs(b.left - a.left) * 0.15; // going down from something wide: start at its left
+    const navJump = !!cur.closest("#nav") !== !!el.closest("#nav") && !horiz ? 5000 : 0;
+    const headJump = !!cur.closest("header") !== !!el.closest("header") ? (horiz ? 5000 : 2500) : 0; // the header only when nothing else fits
+    const score = main + cross * (horiz ? 10 : 2.5) + lean + navJump + headJump;
     if (score < bestScore) { bestScore = score; best = el; }
   }
-  if (best) { best.focus(); best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: "smooth" }); }
+  if (best) {
+    best.focus({ preventScroll: true });
+    if (best.closest("header, #nav")) return; // fixed on screen: the page stays where it is
+    const top = best.getBoundingClientRect().top + scrollY;
+    if (location.hash.startsWith("#/watch") && top < innerHeight * 0.9) window.scrollTo({ top: 0, behavior: "auto" }); // keep the video in view
+    else {
+      const r = best.getBoundingClientRect(), head = 90;
+      if (TV && (r.top < head || r.bottom > innerHeight)) window.scrollBy({ top: r.top - head - Math.max(0, (innerHeight - head - r.height) / 3), behavior: "auto" });
+      best.scrollIntoView({ block: "nearest", inline: "nearest", behavior: TV ? "auto" : "smooth" });
+      if (!TV) return;
+      const r2 = best.getBoundingClientRect(); if (r2.top < head) window.scrollBy({ top: r2.top - head });
+    }
+  }
 }
 document.addEventListener("keydown", (e) => {
   const dirs = { ArrowLeft: "left", ArrowRight: "right", ArrowUp: "up", ArrowDown: "down" };
+  // the video itself takes the remote: OK = full screen, left/right = 10 seconds, play/pause keys
+  const scr = document.activeElement?.id === "screen" ? document.activeElement : null;
+  if (scr && window.gwPlayer) {
+    const P = window.gwPlayer;
+    if (e.key === "Enter" || e.key === " " && TV) { e.preventDefault(); gwFull(); return; }
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") { e.preventDefault(); P.seek(Math.max(0, P.time() + (e.key === "ArrowRight" ? 10 : -10))); gwHint((e.key === "ArrowRight" ? "+10s  " : "−10s  ") + hms(P.time())); return; }
+    if (e.key === "MediaPlayPause" || e.key === "k") { e.preventDefault(); P.toggle?.(); return; }
+  }
+  if (document.fullscreenElement && (e.key === "Escape" || e.key === "Backspace" || e.key === "BrowserBack" || e.keyCode === 4)) { e.preventDefault(); document.exitFullscreen?.(); return; }
   if (dirs[e.key] && (TV || document.activeElement?.hasAttribute?.("data-focus"))) { e.preventDefault(); moveFocus(dirs[e.key]); }
   if ((e.key === "Escape" || e.key === "Backspace" || e.key === "BrowserBack" || e.keyCode === 4) && location.hash.startsWith("#/watch")) {
     e.preventDefault(); history.back();
+  }
+});
+
+function gwFull() {
+  const el = document.querySelector(".player");
+  if (!el) return;
+  if (document.fullscreenElement) document.exitFullscreen?.();
+  else (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el).catch?.(() => {});
+}
+function gwHint(t) {
+  const h = document.querySelector(".player .tvhint"); if (!h) return;
+  h.textContent = t; h.classList.add("show"); clearTimeout(gwHint.t);
+  gwHint.t = setTimeout(() => { h.classList.remove("show"); h.textContent = "OK: full screen · ◀ ▶ 10 seconds"; }, 1600);
+}
+// coming back from full screen (Back on the remote, or Esc): the video stays on screen and keeps the focus
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement && location.hash.startsWith("#/watch")) {
+    window.scrollTo({ top: 0, behavior: "auto" });
+    document.getElementById("screen")?.focus({ preventScroll: true });
   }
 });
 
@@ -138,7 +186,7 @@ async function watch(id) {
   const connected = cx.items.length ? `<section class="sec"><div class="sechead"><h2>Connected to</h2></div><div class="connected">${cx.items.map((c) =>
     `<a class="cx" href="${c.href}" data-focus style="--kc:${c.skin.ac}"><div class="k">${esc(c.k)}</div><div class="v">${esc(c.v)}</div><div class="sub">${esc(c.sub)}</div></a>`).join("")}</div></section>` : "";
   app.innerHTML = `
-    <div class="player">${local ? `<video class="local" id="lv" src="/media/${v.id}.mp4" controls playsinline></video>` : `<div id="yt"></div>`}</div>
+    <div class="player" id="screen" tabindex="0" data-focus aria-label="Video: OK for full screen, left and right to skip 10 seconds">${local ? `<video class="local" id="lv" src="/media/${v.id}.mp4" controls playsinline></video>` : `<div id="yt"></div>`}${TV ? `<div class="tvhint">OK: full screen · ◀ ▶ 10 seconds</div>` : ""}</div>
     ${pl ? `<p class="tag" style="margin-top:8px">Playlist “${esc(pl.name)}” · ${plIndex + 1} of ${pl.items.length}${clip?.note ? ` · ${esc(clip.note)}` : ""}</p>` : ""}
     <div class="wrap">${segbar}
     <div class="eyebrow" style="margin-top:14px;color:var(--ac)">${esc(v.kind_label)}${v.group ? ` · ${v.group.kind === "storyline" ? "storyline" : "part"} ${v.group.part} of ${v.group.of}` : ""}</div>
@@ -166,12 +214,13 @@ async function watch(id) {
     ${connected}
     ${parts ? `<section class="sec">${parts}</section>` : ""}</div>`;
 
+  if (TV) { $("#screen")?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }
   // one small interface over YouTube's player and the local <video>
   let P;
   if (local) {
     const el = $("#lv");
     el.currentTime = startAt;
-    P = { time: () => el.currentTime, dur: () => el.duration || v.duration_s, seek: (x) => { el.currentTime = x; }, play: () => el.play() };
+    P = { time: () => el.currentTime, dur: () => el.duration || v.duration_s, seek: (x) => { el.currentTime = x; }, play: () => el.play(), toggle: () => (el.paused ? el.play() : el.pause()) };
     el.addEventListener("ended", () => { save(true); nextInPlaylist(); });
     const step = (d) => { el.pause(); el.currentTime = Math.max(0, el.currentTime + d / 30); };
     $("#fb").onclick = () => step(-1); $("#ff").onclick = () => step(1);
@@ -190,8 +239,11 @@ async function watch(id) {
         onStateChange: (e) => { if (e.data === YT.PlayerState.ENDED) { save(true); nextInPlaylist(); } },
       },
     });
-    P = { time: () => player.getCurrentTime?.() || 0, dur: () => player.getDuration?.() || v.duration_s, seek: (x) => player.seekTo(x, true), play: () => player.playVideo() };
+    P = { time: () => player.getCurrentTime?.() || 0, dur: () => player.getDuration?.() || v.duration_s, seek: (x) => player.seekTo(x, true), play: () => player.playVideo(),
+      toggle: () => (player.getPlayerState?.() === 1 ? player.pauseVideo() : player.playVideo()) };
   }
+  window.gwPlayer = P;
+  window.addEventListener("hashchange", () => { window.gwPlayer = null; }, { once: true });
   let lastSave = 0, finishedSent = false;
   const skipSet = () => new Set(justGolf ? v.just_golf_categories : v.skip_categories);
   async function save(finished = false) {
@@ -250,7 +302,7 @@ async function watch(id) {
   $("#offadd")?.addEventListener("click", async (e) => { e.target.disabled = true; toast("Downloading… this can take a few minutes");
     try { await api(`/offline/${v.id}`, { method: "POST" }); toast("Saved for offline"); route(); } catch (err) { toast("Download failed"); e.target.disabled = false; } });
   $("#offdel")?.addEventListener("click", async () => { await api(`/offline/${v.id}`, { method: "DELETE" }); route(); });
-  if (TV) $("#resume, #justgolf")?.focus();
+  if (TV && !document.activeElement?.closest?.(".controls")) { $("#screen")?.focus({ preventScroll: true }); window.scrollTo({ top: 0 }); }
 }
 
 async function storylines() {
@@ -369,8 +421,22 @@ async function route() {
     else if (page === "settings") await settings();
     else await window.GW_ROUTES.home();
   } catch (e) { if (e.message !== "signin") app.innerHTML = `<div class="wrap page"><div class="empty">Couldn't load: ${esc(e.message)}.<br>Check your internet connection, then pull down or reopen to try again.</div></div>`; }
-  window.scrollTo(0, 0);
+  // coming back (the Back button, or out of a video): the same spot and the same card, not the top of the page
+  const m = GW_MEM[location.hash || "#/"];
+  const el = m && ((m.href && [...app.querySelectorAll("[data-focus]")].find((x) => x.getAttribute("href") === m.href)) || (m.id && document.getElementById(m.id)));
+  if (m && GW_BACK && page !== "watch") {
+    window.scrollTo(0, m.y);
+    if (el) { el.focus({ preventScroll: true }); el.scrollIntoView({ block: "nearest", inline: "nearest" }); }
+  } else if (page !== "watch" || !TV) window.scrollTo(0, 0);
+  GW_BACK = false;
 }
+const GW_MEM = {};
+let GW_BACK = false;
+window.addEventListener("hashchange", (e) => {
+  const old = new URL(e.oldURL).hash || "#/", a = document.activeElement;
+  GW_MEM[old] = { href: a?.getAttribute?.("href"), id: a?.id, y: scrollY };
+});
+window.addEventListener("popstate", () => { GW_BACK = true; });
 window.addEventListener("hashchange", route);
 // wait for app2.js (library pages) before the first render
 window.addEventListener("DOMContentLoaded", () => { route(); updateReviewCount(); });

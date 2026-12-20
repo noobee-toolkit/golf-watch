@@ -81,6 +81,10 @@ def build(out: str = "site", app_remote: str | None = None) -> dict:
     html = (root / "index.html").read_text(encoding="utf-8")
     html = html.replace('href="/', 'href="').replace('src="/', 'src="')
     html = html.replace('<script src="app.js"></script>', '<script>window.GW_STATIC = 1;' + (f"window.GW_APP = 1; window.GW_REMOTE = '{app_remote}';" if app_remote else '') + '</script>\n  <script src="static.js"></script>\n  <script src="app.js"></script>')
+    # version stamp on our own files, so browsers fetch the new ones after each build
+    import re as _re, time as _time
+    stamp = str(int(_time.time()))
+    html = _re.sub(r'(src|href)="((?:art|app|app2|pages|static)\.js|style\.css)"', lambda m: f'{m.group(1)}="{m.group(2)}?v={stamp}"', html)
     (root / "index.html").write_text(html, encoding="utf-8")
     (root / ".nojekyll").write_text("")
     from datetime import datetime, timezone

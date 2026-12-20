@@ -255,3 +255,12 @@ body.scrolled #top { background: rgba(10,15,12,.86); backdrop-filter: blur(14px)
 .av.img .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (prefers-reduced-motion: no-preference) { .hero .art .cv { animation: artdrift 40s ease-in-out infinite alternate; } }
 @keyframes artdrift { to { transform: scale(1.06) translate(-1.5%, 1%); } }
+
+/* TV watch page: the video fits with its title and buttons on one screen, and takes the remote's focus */
+body.tv .player { max-width: min(100%, calc(60vh * 16 / 9)); margin: 8px auto 0; border-radius: 18px; }
+body.tv .player:focus { transform: none; outline: 5px solid var(--hi); outline-offset: 4px; }
+body.tv.watching h1 { font-size: 38px !important; }
+.player .tvhint { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 8px 16px; border-radius: 999px; background: rgba(0,0,0,.7); color: #fff; font: 600 16px var(--body); opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 2; white-space: nowrap; }
+body.tv .player:focus .tvhint, .player .tvhint.show { opacity: 1; }
+.player:fullscreen { max-width: none; border-radius: 0; margin: 0; outline: none; }
+.player:fullscreen .tvhint { display: none; }
