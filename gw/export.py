@@ -63,9 +63,9 @@ def build(out: str = "site", app_remote: str | None = None) -> dict:
     data = root / "data"
     n = bad = 0
     # the library doesn't change while exporting: build the shared indexes once, not once per page
-    from . import api_explore, facets
-    facets._cache["frozen"] = True
-    api_explore._HP["frozen"] = True
+    from . import api_explore as _ax, facets as _fx
+    _fx._cache["frozen"] = True
+    _ax._HP["frozen"] = True
     for p in paths:
         r = c.get("/api" + p)
         if r.status_code != 200:

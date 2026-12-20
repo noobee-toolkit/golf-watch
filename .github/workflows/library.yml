@@ -56,6 +56,9 @@ jobs:
       - name: Build the site
         timeout-minutes: 60
         run: python -m gw export site
+      - name: Test discovery sources (Reddit, press)
+        continue-on-error: true
+        run: python tools/source_test.py db/golfwatch.db site/data/source_test.json
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with: { path: site }

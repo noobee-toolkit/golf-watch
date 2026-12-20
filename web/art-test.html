@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Golf Watch: artwork options</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;800&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  body{margin:0;background:#0b0f0c;color:#eef2ee;font:14px Inter,system-ui,sans-serif;padding:24px}
+  h1{font:800 40px "Barlow Condensed";margin:0 0 4px;letter-spacing:.5px} .sub{color:#9aa39c;margin-bottom:22px}
+  .row{display:grid;grid-template-columns:160px repeat(3,minmax(0,1fr));gap:14px;align-items:stretch;margin-bottom:14px}
+  .lab{display:flex;flex-direction:column;justify-content:center}.lab b{font:800 22px "Barlow Condensed"}.lab span{color:#9aa39c;font-size:12px}
+  .card{position:relative;aspect-ratio:16/10;border-radius:18px;overflow:hidden;background:#111}
+  .t{position:absolute;left:16px;bottom:14px;right:16px;font:800 30px/0.95 "Barlow Condensed";text-transform:uppercase;text-shadow:0 2px 14px rgba(0,0,0,.5)}
+  .m{position:absolute;left:16px;top:14px;font:600 11px Inter;letter-spacing:1.2px;text-transform:uppercase;padding:4px 8px;border-radius:99px;background:rgba(0,0,0,.35);backdrop-filter:blur(6px)}
+  /* A duotone fusion */
+  .A img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:grayscale(1) contrast(1.15) brightness(.9);mix-blend-mode:luminosity}
+  .A .wash{position:absolute;inset:0;mix-blend-mode:multiply}
+  .A .glow{position:absolute;inset:0;mix-blend-mode:screen;opacity:.55}
+  /* B generative */
+  .B svg{position:absolute;inset:0;width:100%;height:100%}
+  .B .inset{position:absolute;right:14px;top:14px;width:38%;aspect-ratio:16/9;border-radius:10px;background:#000 center/cover;box-shadow:0 8px 30px rgba(0,0,0,.5);border:2px solid rgba(255,255,255,.15)}
+  /* C collage */
+  .C .strip{position:absolute;inset:-20% -10%;display:flex;gap:8px;transform:rotate(-8deg)}
+  .C .strip div{flex:1;background:#000 center/cover;border-radius:10px}
+  .C .grad{position:absolute;inset:0}
+  @media (max-width:900px){.row{grid-template-columns:1fr}.lab{flex-direction:row;gap:10px;align-items:baseline}}
+</style></head><body>
+<h1>Artwork options</h1><div class="sub">Three free, code-drawn styles, each built from the app's own data: the competition's colours, its real episode thumbnails, and its name. Painted covers from a local model come later, if these aren't enough.</div>
+<div class="row"><div></div><div class="lab"><b>A · Duotone</b><span>thumbnail recoloured into our palette</span></div><div class="lab"><b>B · Generative</b><span>contour art drawn from the data, thumbnail inset</span></div><div class="lab"><b>C · Collage</b><span>latest episodes, angled, under a colour wash</span></div></div>
+<div id="rows"></div>
+<script>
+const thumb = (id, q = "hqdefault") => `https://i.ytimg.com/vi/${id}/${q}.jpg`;
+function rnd(seed) { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) ^ Math.imul(h ^ (h >>> 13), 3266489909)) >>> 0) / 4294967296; }
+function contours(name, k) {
+  const r = rnd(name), W = 400, H = 250; let out = "";
+  const cx = W * (0.3 + r() * 0.4), cy = H * (0.3 + r() * 0.4);
+  for (let i = 0; i < 14; i++) {
+    const rad = 18 + i * 17, pts = [];
+    for (let a = 0; a <= 360; a += 12) {
+      const t = a * Math.PI / 180, wob = 1 + 0.18 * Math.sin(t * 3 + i * 0.7 + r() * 0.3) + 0.08 * Math.sin(t * 5 + i);
+      pts.push(`${(cx + Math.cos(t) * rad * wob * 1.5).toFixed(1)},${(cy + Math.sin(t) * rad * wob).toFixed(1)}`);
+    }
+    out += `<polyline points="${pts.join(" ")}" fill="none" stroke="${i % 4 ? k.ac : k.hi}" stroke-opacity="${(0.55 - i * 0.03).toFixed(2)}" stroke-width="${i % 4 ? 1 : 2}"/>`;
+  }
+  const flag = `<g transform="translate(${cx},${cy})"><line x1="0" y1="0" x2="0" y2="-34" stroke="${k.hi}" stroke-width="2"/><path d="M0,-34 L18,-28 L0,-22Z" fill="${k.ac}"/><circle r="4" fill="${k.hi}"/></g>`;
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice"><defs><radialGradient id="g${name.length}"><stop offset="0" stop-color="${k.s2}"/><stop offset="1" stop-color="${k.s1}"/></radialGradient></defs><rect width="100%" height="100%" fill="url(#g${name.length})"/>${out}${flag}</svg>`;
+}
+const A = (x) => `<div class="card A" style="background:${x.skin.s1}"><img src="${thumb(x.ids[0], "maxresdefault")}" onerror="this.src='${thumb(x.ids[0])}'"><div class="wash" style="background:linear-gradient(160deg,${x.skin.ac},${x.skin.s1} 70%)"></div><div class="glow" style="background:radial-gradient(circle at 80% 10%,${x.skin.hi},transparent 60%)"></div><span class="m">${x.kind}</span><div class="t">${x.name}</div></div>`;
+const B = (x) => `<div class="card B">${contours(x.name, x.skin)}<div class="inset" style="background-image:url(${thumb(x.ids[0])})"></div><span class="m">${x.kind}</span><div class="t">${x.name}</div></div>`;
+const C = (x) => `<div class="card C" style="background:${x.skin.s1}"><div class="strip">${x.ids.slice(0, 4).map((i) => `<div style="background-image:url(${thumb(i)})"></div>`).join("")}</div><div class="grad" style="background:linear-gradient(180deg,${x.skin.s1}22,${x.skin.s1}dd 65%,${x.skin.s1}),linear-gradient(90deg,${x.skin.ac}55,transparent)"></div><span class="m">${x.kind}</span><div class="t">${x.name}</div></div>`;
+(async () => {
+  const get = (p) => fetch(`data/${p}.json`).then((r) => r.ok ? r.json() : []).catch(() => []);
+  const [comps, cols] = await Promise.all([get("competitions"), get("collections")]);
+  const items = comps.slice(0, 3).map((c) => ({ name: c.name.replace(/\s*\(.*\)/, ""), kind: "Competition", skin: c.skin, ids: [...c.episode_ids].reverse() }));
+  for (const c of cols.slice(0, 1)) {
+    const f = await get(`facet/${c.key}`);
+    items.push({ name: c.label, kind: "Collection", skin: c.skin, ids: (f.items || []).map((v) => v.id) });
+  }
+  document.getElementById("rows").innerHTML = items.filter((x) => x.ids.length).map((x) => `<div class="row"><div class="lab"><b>${x.name}</b><span>${x.kind}</span></div>${A(x)}${B(x)}${C(x)}</div>`).join("");
+})();
+</script></body></html>
