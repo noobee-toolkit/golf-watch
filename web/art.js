@@ -48,7 +48,7 @@
     .replace(/<defs>.*?<\/defs><rect[^>]*\/>/, "");
 
   // ---- duotone photo: our colours over a real thumbnail ----
-  const duo = (id, k, { pos = "center", glow = true, src } = {}) => `<div class="duo" style="background:${k.s1}">
+  const duo = (id, k, { pos = "center", glow = true, src, side } = {}) => `<div class="duo${side ? " side" : ""}" style="background:${side ? "transparent" : k.s1}">
     <img loading="lazy" alt="" style="object-position:${pos}" ${src ? OE + ` src="${src}"` : `src="${ytx(id)}"`}>
     <i class="wash" style="background:linear-gradient(155deg,${k.ac} 0%,${k.s1} 72%)"></i>${glow ? `<i class="glow" style="background:radial-gradient(circle at 82% 12%,${k.hi},transparent 58%)"></i>` : ""}</div>`;
   const grain = `<i class="grain"></i>`;
@@ -56,7 +56,8 @@
 
   const LAYOUTS = {
     // A + faint course lines over the photo
-    duo: (o, r) => duo(o.ids[0], o.skin, { pos: `${30 + r() * 40}% 30%` }) + lines(o.seed, o.skin, 0.35) + grain,
+    duo: (o, r) => o.kind === "hero" ? duo(o.ids[0], o.skin, { pos: `${30 + r() * 40}% 30%` }) + lines(o.seed, o.skin, 0.35) + grain
+      : course(o.seed, o.skin, { dense: 0.8, flag: false }) + duo(o.ids[0], o.skin, { side: true, pos: "70% 30%" }) + grain,
     // photo on one side, course on the other, a bright seam between
     split: (o, r) => {
       const a = 48 + r() * 18, b = a + (r() < 0.5 ? -14 : 14);
@@ -70,7 +71,8 @@
         `<div class="inset" style="right:${6 + i * 20}%;top:${10 + i * 26}%;width:${40 - i * 8}%;transform:rotate(${(rot + i * 6).toFixed(1)}deg);z-index:${3 - i}">${duo(id, o.skin, { glow: false })}</div>`).join("") + grain;
     },
     // A with a print halftone and a big outlined mark
-    halftone: (o, r) => duo(o.ids[0], o.skin, { pos: `${20 + r() * 60}% 35%` }) + halftone(o.skin, Math.round(r() * 60 - 30)) +
+    halftone: (o, r) => (o.kind === "hero" ? duo(o.ids[0], o.skin, { pos: `${20 + r() * 60}% 35%` })
+      : course(o.seed, o.skin, { dense: 0.6, flag: false, line: false }) + duo(o.ids[0], o.skin, { side: true, pos: "65% 30%" })) + halftone(o.skin, Math.round(r() * 60 - 30)) +
       (o.label ? `<b class="ghost" style="-webkit-text-stroke:1.5px ${o.skin.hi}">${o.label}</b>` : "") + grain,
     // a strip of real episodes, each recoloured, angled across the course
     mosaic: (o, r) => course(o.seed, o.skin, { dense: 0.6, op: 0.9 }) + `<div class="strip" style="transform:rotate(${-6 - r() * 6}deg)">${o.ids.slice(0, 5).map((id, i) =>
@@ -79,10 +81,15 @@
     // two players, each in their own colour, split on the diagonal
     faceoff: (o, r) => {
       const [p, q] = o.faces, cut = 45 + r() * 10;
+      if (o.kind !== "hero") {
+        const coin = (f, cls) => `<div class="coin ${cls}" style="--ring:${f.skin.ac};background:${f.skin.s1}">${f.img ? `<img loading="lazy" alt="" ${OE} src="${f.img}">` : `<b style="color:${f.skin.hi}">${f.ini}</b>`}</div>`;
+        return `<div class="half" style="background:${p.skin.s1}">${lines(o.seed + "a", p.skin, 0.55)}</div><div class="half r" style="background:${q.skin.s1};clip-path:polygon(58% 0,100% 0,100% 100%,44% 100%)">${lines(o.seed + "b", q.skin, 0.55)}</div>
+          ${coin(p, "c1")}${coin(q, "c2")}<b class="vs sm" style="background:${o.skin.ac};color:${o.skin.s1}">VS</b>` + grain;
+      }
       const face = (f) => f.img ? duo(null, f.skin, { src: f.img, pos: "center 30%" }) : `<div class="duo" style="background:${f.skin.s1}">${course(o.seed + f.ini, f.skin, { flag: false, line: false })}<b class="ini" style="color:${f.skin.hi}">${f.ini}</b></div>`;
-      return `<div class="fo" style="clip-path:polygon(0 0,${cut + 8}% 0,${cut - 8}% 100%,0 100%)">${face(p)}</div>
-        <div class="fo r" style="clip-path:polygon(${cut + 8}% 0,100% 0,100% 100%,${cut - 8}% 100%)">${face(q)}</div>
-        ${lines(o.seed, o.skin, 0.25)}<b class="vs" style="left:${cut}%;background:${o.skin.ac};color:${o.skin.s1}">VS</b>` + grain;
+      return `<div class="fo" style="right:auto;width:${cut + 8}%;clip-path:polygon(0 0,100% 0,${((cut - 8) / (cut + 8) * 100).toFixed(1)}% 100%,0 100%)">${face(p)}</div>
+        <div class="fo r" style="left:${cut - 8}%;clip-path:polygon(${(16 / (108 - cut) * 100).toFixed(1)}% 0,100% 0,100% 100%,0 100%)">${face(q)}</div>
+        ${lines(o.seed, o.skin, 0.25)}<b class="vs" style="left:${cut}%;top:34%;background:${o.skin.ac};color:${o.skin.s1}">VS</b>` + grain;
     },
     // one player: their picture recoloured, contour rings spreading out from it
     portrait: (o, r) => {
@@ -98,7 +105,7 @@
     if (o.faces?.length === 1 && o.kind === "person") return ["portrait", r];
     if (!o.ids?.length) return o.faces?.length >= 2 ? ["faceoff", r] : ["topo", r];
     const opts = o.kind === "hero" ? [["duo", 4], ["split", 3], ["halftone", 2], ["topo", 1]]
-      : o.kind === "collection" ? [["mosaic", 3], ["topo", 3], ["split", 2], ["halftone", 2]]
+      : o.kind === "collection" ? [["topo", 1]]
       : [["topo", 4], ["duo", 3], ["split", 3], ["halftone", 2], ["mosaic", o.ids.length >= 4 ? 1 : 0]];
     const tot = opts.reduce((a, [, w]) => a + w, 0);
     let x = r() * tot;

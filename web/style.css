@@ -223,6 +223,18 @@ body.scrolled #top { background: rgba(10,15,12,.86); backdrop-filter: blur(14px)
 .art .grain { pointer-events: none; opacity: .18; mix-blend-mode: overlay; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
 .art .seam { width: 100%; height: 100%; }
 .art .inset { position: absolute; inset: auto; aspect-ratio: 16/9; border-radius: 10px; overflow: hidden; box-shadow: 0 10px 30px rgba(0,0,0,.55); outline: 2px solid rgba(255,255,255,.18); outline-offset: -2px; }
+.art .inset img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.art .inset i { position: absolute; inset: 0; }
+.art .inset.back { z-index: 1; filter: saturate(.6) brightness(.8); }
+.art .inset.back i { opacity: .45; mix-blend-mode: multiply; }
+.art .duo.side { left: 34%; -webkit-mask: linear-gradient(90deg, transparent 0, #000 38%); mask: linear-gradient(90deg, transparent 0, #000 38%); }
+.art .half { position: absolute; inset: 0; }
+.art .coin { position: absolute; inset: auto; top: 10px; width: 62px; aspect-ratio: 1; border-radius: 999px; overflow: hidden; box-shadow: 0 0 0 3px var(--ring), 0 10px 24px rgba(0,0,0,.5); display: grid; place-items: center; z-index: 2; }
+.art .coin img { width: 100%; height: 100%; object-fit: cover; }
+.art .coin b { font: 800 24px var(--display); }
+.art .coin.c1 { left: 12px; transform: rotate(-4deg); }
+.art .coin.c2 { left: 84px; top: 16px; transform: rotate(4deg); }
+.art .vs.sm { width: 28px; height: 28px; font-size: 11px; left: 74px; top: 46px; transform: translate(-50%, -50%); z-index: 3; }
 .art .ht { background: radial-gradient(circle, var(--dot) 28%, transparent 31%) 0 0 / 7px 7px; opacity: .3; mix-blend-mode: soft-light; transform: rotate(var(--ang)) scale(1.6);
   -webkit-mask: linear-gradient(200deg, #000 0%, transparent 65%); mask: linear-gradient(200deg, #000 0%, transparent 65%); }
 .art .ghost { position: absolute; inset: auto -2% -8% auto; font: 800 clamp(80px, 22vw, 260px)/.8 var(--display); color: transparent; opacity: .45; letter-spacing: -2px; white-space: nowrap; }
@@ -237,7 +249,8 @@ body.scrolled #top { background: rgba(10,15,12,.86); backdrop-filter: blur(14px)
 .ft .art .ini { font-size: 64px; opacity: .28; place-items: start center; padding-top: 6px; }
 .art .pt { position: absolute; inset: auto; right: 8%; top: 50%; transform: translateY(-50%); width: min(42%, 300px); aspect-ratio: 1; border-radius: 999px; overflow: hidden; }
 .ft .art { opacity: 1; }
-.ft .art::after, .art.a-duo::after, .art.a-halftone::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, transparent 35%, rgba(0,0,0,.55)); pointer-events: none; }
+.ft .art::after, .art.a-duo::after, .art.a-halftone::after { content: ""; position: absolute; inset: 0; z-index: 4; background: linear-gradient(180deg, transparent 35%, rgba(0,0,0,.55)); pointer-events: none; }
+.ft .art.a-duo::after, .ft .art.a-halftone::after { background: linear-gradient(180deg, transparent 40%, rgba(0,0,0,.6)), linear-gradient(90deg, rgba(0,0,0,.35), transparent 55%); }
 .av.img { background-size: cover; background-position: center; box-shadow: 0 0 0 2px var(--pc); }
 .av.img .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (prefers-reduced-motion: no-preference) { .hero .art .cv { animation: artdrift 40s ease-in-out infinite alternate; } }

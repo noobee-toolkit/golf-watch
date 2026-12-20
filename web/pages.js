@@ -54,7 +54,7 @@ Object.assign(window.GW_ROUTES, {
       const [a, b] = st.people;
       return `<a class="ft" href="#/group/${st.id}" data-focus style="${vars(st.skin)}${b ? `--t1:${b.skin.s1};--t2:${b.skin.s2};` : ""}flex:0 0 260px;min-height:150px">
         ${art({ seed: "st" + st.id, skin: st.skin, faces: st.people, ids: (st.video_ids || []).slice(-4).reverse(), kind: "story" })}<div style="display:flex;justify-content:space-between;align-items:flex-start">
-        <span style="display:flex">${st.people.map((p, n) => `<span style="margin-left:${n ? -10 : 0}px">${av(p, 40)}</span>`).join("")}</span>
+        <span></span>
         ${st.new ? `<span class="badge">${st.new} UNWATCHED</span>` : ""}</div>
         <div class="lab" style="margin-top:34px">${esc(st.people.map((p) => p.name.split(" ").pop()).join(" vs "))}</div>
         <div class="sub">${st.meetings} meetings · ${st.channels} channel${st.channels > 1 ? "s" : ""}</div></a>`;
@@ -90,7 +90,7 @@ Object.assign(window.GW_ROUTES, {
     app.innerHTML = `<div class="wrap page"><div class="eyebrow">Unofficial · found by Golf Watch</div><h1>Storylines</h1>
       <p class="muted">The same players meeting across videos and channels. Records stay hidden until you've watched.</p>
       ${h.storylines.map((st) => `<a class="li" href="#/group/${st.id}" data-focus style="${vars(st.skin)}">
-        <span style="display:flex">${st.people.map((p, n) => `<span style="margin-left:${n ? -10 : 0}px">${av(p, 40)}</span>`).join("")}</span>
+        <span></span>
         <span class="grow"><b>${esc(st.name)}</b><span class="muted small">${st.meetings} meetings · ${st.channels} channels</span></span>
         ${st.new ? `<span class="badge">${st.new} unwatched</span>` : ""}<span class="veil">? – ?</span></a>`).join("")}
       ${sec("Who plays whom", `${m.edges.length} pairings`, `<a class="ft" href="#/map" data-focus style="${vars(BRAND)}min-height:110px"><div class="tex"></div><div class="lab">Open the connections map</div><div class="sub">Every player, every pairing, across all channels</div></a>`)}
