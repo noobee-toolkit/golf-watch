@@ -6,8 +6,8 @@ input{width:100%;box-sizing:border-box;height:46px;border-radius:12px;border:1px
 button{height:46px;border-radius:999px;border:0;padding:0 20px;font-weight:700;font-size:15px;margin-top:12px;margin-right:8px}
 .go{background:#C6F36B;color:#0A0F0C}.alt{background:transparent;color:#F1F4EF;border:1px solid #26332B}
 </style></head><body><div class="card"><h1>CAN'T REACH GOLF WATCH</h1>
-<p>Golf Watch runs on your PC. Check the PC is on, Golf Watch is started, and Tailscale is connected on this phone.</p>
+<p>This needs an internet connection the first time. After that your library opens offline too.</p>
 <p style="margin-top:16px;color:#F1F4EF">Server address</p><input id="u">
 <button class="go" onclick="GolfWatchApp.setServer(document.getElementById('u').value)">Try again</button>
-<button class="alt" onclick="document.getElementById('u').value='http://dreammachine.tail11b0a5.ts.net:8765/'">Use Tailscale</button>
+<button class="alt" onclick="document.getElementById('u').value='https://noobee-toolkit.github.io/golf-watch/'">Use the default</button>
 </div><script>document.getElementById('u').value=decodeURIComponent(location.hash.slice(1))||GolfWatchApp.server()</script></body></html>

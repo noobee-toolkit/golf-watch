@@ -1,0 +1,42 @@
+# Golf Watch on the free Oracle Cloud server. Started and kept up to date by golfwatch-update.timer.
+services:
+  app:
+    build: ..
+    env_file: ../.env
+    environment:
+      GW_DATABASE_URL: "sqlite:////app/data/golfwatch.db"
+      GW_OLLAMA_URL: "http://ollama:11434"
+      GW_REQUIRE_AUTH: "1"
+      GW_SECURE_COOKIE: "1"
+    volumes: ["../data:/app/data"]
+    restart: always
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8765/api/auth/status', timeout=5)"]
+      interval: 60s
+      retries: 3
+  worker:
+    build: ..
+    command: ["python", "-m", "gw", "worker"]
+    env_file: ../.env
+    environment:
+      GW_DATABASE_URL: "sqlite:////app/data/golfwatch.db"
+      GW_OLLAMA_URL: "http://ollama:11434"
+    volumes: ["../data:/app/data"]
+    restart: always
+  ollama:
+    image: ollama/ollama
+    volumes: ["ollama:/root/.ollama"]
+    restart: always
+  ollama-model:
+    image: ollama/ollama
+    depends_on: [ollama]
+    environment: { OLLAMA_HOST: "ollama:11434" }
+    entrypoint: ["sh", "-c", "sleep 10; ollama pull qwen2.5:7b-instruct"]
+    restart: "no"
+  caddy:
+    image: caddy:2
+    ports: ["80:80", "443:443"]
+    env_file: ../.env
+    volumes: ["./Caddyfile:/etc/caddy/Caddyfile:ro", "caddy:/data"]
+    restart: always
+volumes: { ollama: {}, caddy: {} }

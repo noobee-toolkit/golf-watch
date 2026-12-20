@@ -20,7 +20,22 @@ def engine(url: str | None = None):
         _engine = create_engine(url, future=True)
         _Session = sessionmaker(_engine, expire_on_commit=False)
         Base.metadata.create_all(_engine)
+        _add_missing_columns(_engine)
     return _engine
+
+
+def _add_missing_columns(eng) -> None:
+    """New columns on old databases (create_all only makes new tables)."""
+    from sqlalchemy import inspect, text
+    insp = inspect(eng)
+    with eng.begin() as c:
+        for table in Base.metadata.sorted_tables:
+            if not insp.has_table(table.name):
+                continue
+            have = {col["name"] for col in insp.get_columns(table.name)}
+            for col in table.columns:
+                if col.name not in have:
+                    c.execute(text(f'ALTER TABLE "{table.name}" ADD COLUMN "{col.name}" {col.type.compile(eng.dialect)}'))
 
 
 @contextmanager

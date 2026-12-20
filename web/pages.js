@@ -6,6 +6,8 @@ const heroBox = (k, mark, inner, { tex, split, h } = {}) => `<div class="hero" s
   <div class="tex drift ${split ? "split" : tex ?? texClass(k)}"></div>${mark ? `<div class="mark" aria-hidden="true">${esc(mark)}</div>` : ""}<div class="scrim"></div>
   ${back}<div class="body">${inner}</div></div>`;
 const ftile = (href, k, lab, sub) => `<a class="ft" href="${href}" data-focus style="${vars(k)}"><div class="tex ${texClass(k)}"></div><div class="lab">${esc(lab)}</div><div class="sub">${sub}</div></a>`;
+const compLi = (x) => `<a class="li" href="#/competition/${x.id}" data-focus style="${vars(x.skin)}"><span class="av" style="--pc:${x.skin.ac};--s:44px;border-radius:12px;font-size:13px">${esc(x.ab)}</span>
+  <span class="grow"><b>${esc(x.name)}</b><span class="muted small">${x.seasons} season${x.seasons === 1 ? "" : "s"} · ${x.episodes} episodes · ${x.channels.length} channels · ${x.extras} around it</span></span></a>`;
 const HOME_FILTERS = [["", "Everything"], ["match,multipart", "Matches"], ["event_episode", "Events"], ["break_x", "Break-X"], ["course_vlog", "Course vlogs"], ["uk", "UK creators"]];
 
 Object.assign(window.GW_ROUTES, {
@@ -29,9 +31,9 @@ Object.assign(window.GW_ROUTES, {
   // ---------- home: the hero carries the skin of whatever it shows ----------
   async home() {
     const kind = sessionStorage.getItem("gw.kind") || "";
-    const h = await api("/home");
+    const [h, comps] = await Promise.all([api("/home"), api("/competitions").catch(() => [])]);
     const OTHER = ["tour", "lesson", "gear", "podcast", "other"];
-    let items = h.items.filter((v) => !OTHER.includes(v.kind));
+    let items = h.items.filter((v) => !OTHER.includes(v.kind) && (!v.ch_group || v.ch_group === "creator"));
     if (kind) items = (await api(`/feed2?${kind === "uk" ? "region=UK" : `kind=${kind}`}`)).items.filter((v) => !v.finished);
     let i = 0;
     const slide = (n) => {
@@ -59,6 +61,11 @@ Object.assign(window.GW_ROUTES, {
       <div class="wrap">
         <div class="row faves" aria-label="Favourites">${faves}</div>
         ${h.continue.length ? sec("Continue", "", `<div class="row">${h.continue.map((v) => card(v)).join("")}</div>`) : ""}
+        ${comps.length ? sec("Competitions", "every episode, from every channel, in order", `<div class="row">${comps.map((c) => `<a class="ft" href="#/competition/${c.id}" data-focus style="${vars(c.skin)}flex:0 0 260px;min-height:150px">
+          <div class="tex ${texClass(c.skin)}"></div><div style="display:flex;justify-content:space-between;align-items:flex-start"><span class="av" style="--pc:${c.skin.ac};--s:40px;border-radius:10px;font-size:13px">${esc(c.ab)}</span>
+          ${c.new ? `<span class="badge">${c.new} UNWATCHED</span>` : `<span class="badge glass">ALL WATCHED</span>`}</div>
+          <div class="lab" style="margin-top:30px">${esc(c.name.replace(/\s*\(.*\)/, ""))}</div>
+          <div class="sub">${esc(c.last_season)} · ${c.episodes} episodes · ${c.channels.length} channels</div></a>`).join("")}</div>`, `<a href="#/explore" class="small">All</a>`) : ""}
         ${sec("Storylines", "", `<div class="row">${stories}</div>`, `<a href="#/storylines" class="small">All ${h.storylines.length}</a>`)}
         <section class="sec"><div class="sechead"><h2>New from your golfers</h2><span class="sub">${items.length} unwatched</span></div>
           <div class="chips">${HOME_FILTERS.map(([k, l]) => `<button class="chip ${k === kind ? "on" : ""}" data-kind="${k}" data-focus>${l}</button>`).join("")}</div>
@@ -194,11 +201,50 @@ Object.assign(window.GW_ROUTES, {
     });
   },
 
+  // ---------- competitions: seasons -> events -> numbered episodes, from every channel ----------
+  async competition(id, qs) {
+    const c = await api(`/competition/${id}`);
+    paint(c.skin);
+    const want = Number(new URLSearchParams(qs || "").get("s")) || c.season_list[c.season_list.length - 1]?.id;
+    const all = c.season_list.flatMap((s) => s.events.flatMap((e) => e.episodes));
+    const watched = all.filter((e) => e.card.finished).length;
+    const firstUnwatched = (s) => s.events.flatMap((e) => e.episodes).find((e) => !e.card.finished) || s.events[0]?.episodes[0];
+    const epRow = (e, i) => `<div class="eprow${e.card.finished ? " done" : ""}">
+        <a class="epn" href="#/watch/${e.card.id}" data-focus aria-label="${esc(e.label)}"><span>${esc(e.label === "Finale" ? "F" : (e.label.match(/\d+/)?.[0] || String(i + 1)))}</span></a>
+        <a class="epthumb" href="#/watch/${e.card.id}" tabindex="-1" style="background-image:url(https://i.ytimg.com/vi/${e.card.id}/mqdefault.jpg)">${e.card.finished ? `<i class="tick">✓</i>` : ""}${e.card.progress ? `<i class="pbar" style="width:${Math.round(e.card.progress * 100)}%"></i>` : ""}</a>
+        <div class="grow"><div class="eyebrow" style="color:var(--ac)">${esc(e.label)}</div>
+          <a href="#/watch/${e.card.id}" class="eptitle ${e.card.masked ? "masked" : ""}">${esc(e.card.title)}</a>
+          <div class="muted small">${esc(e.card.channel)} · ${hms(e.card.duration_s)}${e.also_on.length ? ` · also on ${e.also_on.map((a) => `<a href="#/watch/${a.id}">${esc(a.channel)}</a>`).join(", ")}` : ""}</div></div></div>`;
+    const missRow = (m) => `<div class="eprow missing"><span class="epn"><span>${esc(m.match(/\d+/)?.[0] || "?")}</span></span><div class="grow"><div class="eyebrow">${esc(m)}</div><div class="muted small">Not found yet. It's added automatically when it appears on any channel.</div></div></div>`;
+    const seasonBody = (s) => `${s.events.map((ev) => `<div class="sec"><div class="sechead"><h2>${esc(ev.name || "Episodes")}</h2><span class="sub">${ev.episodes.length} episode${ev.episodes.length === 1 ? "" : "s"}</span></div>
+        ${[...ev.episodes.map(epRow), ...ev.missing.map(missRow)].sort((a, b) => (Number(a.match(/class="epn"[^>]*><span>(\d+)/)?.[1]) || 98) - (Number(b.match(/class="epn"[^>]*><span>(\d+)/)?.[1]) || 98)).join("")}</div>`).join("")}
+      ${s.extras.length ? sec("Around it", "vlogs, reactions, recaps and podcasts from everyone else", `<div id="extras">${grid(s.extras.slice(0, 12))}</div>
+        ${s.extras.length > 12 ? `<button class="btn" id="moreex" data-focus style="margin-top:10px">Show all ${s.extras.length}</button>` : ""}`) : ""}`;
+    app.innerHTML = heroBox(c.skin, c.ab, `<div class="eyebrow" style="color:var(--ac)">Competition${c.universe_id ? ` · <a href="#/universe/${c.universe_id}" style="color:inherit">universe</a>` : ""}</div>
+      <h1 style="font-size:54px;margin-top:4px">${esc(c.name.toUpperCase())}</h1><p class="meta">${esc(c.blurb)}</p>
+      <div class="actions"><a class="btn ac" id="inorder" href="#" data-focus>${watched ? "Carry on in order" : "Watch in order"}</a></div>`, { h: 400 }) + `<div class="wrap">
+      <div class="stats" style="grid-template-columns:repeat(4,minmax(0,1fr))"><div class="stat"><b>${c.seasons}</b><span>season${c.seasons === 1 ? "" : "s"}</span></div><div class="stat"><b>${c.episodes}</b><span>episodes</span></div>
+        <div class="stat"><b>${watched}/${all.length}</b><span>watched</span></div><div class="stat"><b>${c.channels.length}</b><span>channels</span></div></div>
+      ${c.season_list.length > 1 ? `<div class="chips" style="margin-top:14px">${c.season_list.map((s) => `<button class="chip${s.id === want ? " on" : ""}" data-s="${s.id}" data-focus>${esc(s.name)}</button>`).join("")}</div>` : ""}
+      <div id="season"></div></div>`;
+    const show = (sid) => {
+      const s = c.season_list.find((x) => x.id === sid) || c.season_list[c.season_list.length - 1];
+      $("#season").innerHTML = seasonBody(s);
+      app.querySelectorAll("[data-s]").forEach((b) => b.classList.toggle("on", Number(b.dataset.s) === s.id));
+      $("#moreex")?.addEventListener("click", (e) => { $("#extras").innerHTML = grid(s.extras); e.target.remove(); });
+      const f = firstUnwatched(s);
+      $("#inorder").href = f ? `#/watch/${f.card.id}` : "#";
+    };
+    app.querySelectorAll("[data-s]").forEach((b) => b.onclick = () => show(Number(b.dataset.s)));
+    show(want);
+  },
+
   async universe(id) {
     const u = await api(`/universe/${id}`);
     paint(u.skin);
     app.innerHTML = heroBox(u.skin, u.name.split(" ")[0], `<div class="eyebrow" style="color:var(--ac)">Universe${u.enabled ? "" : " · switched off"}</div>
       <h1 style="font-size:54px;margin-top:4px">${esc(u.name.toUpperCase())}</h1><p class="meta">${esc(u.channels.join(", "))}</p>`, { h: 380 }) + `<div class="wrap">
+      ${u.competitions?.length ? sec("Competitions", "every season, event and episode, in order", u.competitions.map(compLi).join("")) : ""}
       ${u.finales.length ? sec("Finales", "", grid(u.finales)) : ""}${sec("Everything", "", grid(u.items))}</div>`;
   },
 
@@ -241,3 +287,35 @@ Object.assign(window.GW_ROUTES, {
     draw();
   },
 });
+
+// ---------- sign in (cloud server only): claim a new server, or join with a code from a signed-in device ----------
+window.GW_SIGNIN = async () => {
+  if (window.GW_SIGNING) return; window.GW_SIGNING = true;
+  paint(BRAND);
+  const st = await fetch("/api/auth/status", { credentials: "same-origin" }).then((r) => r.json()).catch(() => ({}));
+  const guess = /Android/.test(navigator.userAgent) ? (TV ? "TV" : "Phone") : /Windows/.test(navigator.userAgent) ? "PC" : "Device";
+  app.innerHTML = `<div class="hero" style="${vars(BRAND)}min-height:100vh;margin-top:-64px"><div class="tex drift"></div><div class="scrim"></div>
+    <div class="body" style="max-width:460px">
+      <div class="eyebrow" style="color:var(--hi)">Golf Watch</div>
+      <h1 style="font-size:52px;margin-top:6px">${st.claimable ? "SET UP THIS GOLF WATCH" : "ADD THIS DEVICE"}</h1>
+      <p class="meta">${st.claimable ? "This is a new Golf Watch server. Claim it for this device; you add your other devices from Settings." : "On a device that's already signed in, open Settings, then Devices, and press Show a code. Type it here."}</p>
+      <div class="panel" style="margin-top:16px">
+        <label class="small muted" for="dname">Name for this device</label>
+        <input id="dname" data-focus value="${esc(localStorage.getItem("gw.devname") || guess)}" style="width:100%;height:46px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;margin:6px 0 12px">
+        ${st.claimable ? "" : `<label class="small muted" for="dcode">Code</label>
+        <input id="dcode" data-focus inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="123 456" style="width:100%;height:56px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px;margin:6px 0 12px;font:800 28px var(--display);letter-spacing:4px">`}
+        <button class="btn ac" id="go" data-focus style="width:100%;justify-content:center">${st.claimable ? "Claim it" : "Add this device"}</button>
+        <p class="small" id="err" style="color:#FFB3B3;min-height:18px;margin:10px 0 0"></p>
+      </div></div></div>`;
+  document.body.classList.add("signin");
+  const go = async () => {
+    const name = $("#dname").value.trim() || guess; localStorage.setItem("gw.devname", name);
+    const body = st.claimable ? { name } : { name, code: ($("#dcode").value || "").replace(/\D/g, "") };
+    const r = await fetch(`/api/auth/${st.claimable ? "claim" : "pair"}`, { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
+    if (r.ok) { window.GW_SIGNING = false; document.body.classList.remove("signin"); location.hash = "#/"; location.reload(); return; }
+    $("#err").textContent = (await r.json().catch(() => ({}))).detail || "That didn't work. Try again.";
+  };
+  $("#go").onclick = go;
+  $("#dcode")?.addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+  ($("#dcode") || $("#go")).focus();
+};

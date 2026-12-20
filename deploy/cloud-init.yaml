@@ -1,0 +1,70 @@
+#cloud-config
+# Golf Watch, Oracle Cloud Always Free (Ubuntu 24.04, Ampere). Paste this into "Cloud-init script" when creating the instance.
+package_update: true
+package_upgrade: true
+packages: [docker.io, docker-compose-v2, git, sqlite3, unattended-upgrades, netfilter-persistent, iptables-persistent, python3]
+write_files:
+  - path: /etc/apt/apt.conf.d/20auto-upgrades
+    content: |
+      APT::Periodic::Update-Package-Lists "1";
+      APT::Periodic::Unattended-Upgrade "1";
+  - path: /etc/systemd/system/golfwatch-update.service
+    content: |
+      [Unit]
+      Description=Golf Watch: pull and restart
+      After=network-online.target docker.service
+      [Service]
+      Type=oneshot
+      ExecStart=/bin/bash /opt/golf-watch/deploy/update.sh
+  - path: /etc/systemd/system/golfwatch-update.timer
+    content: |
+      [Unit]
+      Description=Golf Watch: check for updates every 10 minutes
+      [Timer]
+      OnBootSec=2min
+      OnUnitActiveSec=10min
+      [Install]
+      WantedBy=timers.target
+  - path: /etc/systemd/system/golfwatch-backup.service
+    content: |
+      [Unit]
+      Description=Golf Watch: nightly backup
+      [Service]
+      Type=oneshot
+      ExecStart=/bin/bash /opt/golf-watch/deploy/backup.sh
+  - path: /etc/systemd/system/golfwatch-backup.timer
+    content: |
+      [Unit]
+      Description=Golf Watch: back up at 04:00
+      [Timer]
+      OnCalendar=*-*-* 04:00:00
+      Persistent=true
+      [Install]
+      WantedBy=timers.target
+  - path: /opt/gw-keys/bootstrap.sh
+    permissions: "0755"
+    content: |
+      #!/bin/bash
+      # Shows the server's deploy key on port 80 until GitHub accepts it, then clones and starts Golf Watch.
+      set -u
+      mkdir -p /opt/gw-keys/www
+      [ -f /opt/gw-keys/deploy ] || ssh-keygen -t ed25519 -N "" -C "golf-watch-oracle" -f /opt/gw-keys/deploy
+      cp /opt/gw-keys/deploy.pub /opt/gw-keys/www/deploy-key.txt
+      ( cd /opt/gw-keys/www && python3 -m http.server 80 ) & WEB=$!
+      export GIT_SSH_COMMAND="ssh -i /opt/gw-keys/deploy -o StrictHostKeyChecking=accept-new"
+      until git clone -q git@github.com:noobee-toolkit/golf-watch.git /opt/golf-watch 2>/dev/null; do sleep 20; done
+      kill $WEB
+      IP=$(curl -s https://api.ipify.org)
+      HOST="$(echo "$IP" | tr . -).sslip.io"
+      printf 'GW_HOST=%s\n' "$HOST" > /opt/golf-watch/.env
+      echo "$HOST" > /opt/gw-keys/host.txt
+      systemctl daemon-reload
+      systemctl enable --now golfwatch-update.timer golfwatch-backup.timer
+      bash /opt/golf-watch/deploy/update.sh
+runcmd:
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 80 -j ACCEPT
+  - iptables -I INPUT 6 -m state --state NEW -p tcp --dport 443 -j ACCEPT
+  - netfilter-persistent save
+  - systemctl enable --now docker
+  - fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap /swapfile && swapon /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab
+  - nohup /opt/gw-keys/bootstrap.sh > /var/log/golfwatch-bootstrap.log 2>&1 &

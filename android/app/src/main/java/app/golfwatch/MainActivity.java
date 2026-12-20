@@ -10,10 +10,15 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
+import android.app.UiModeManager;
+import android.content.res.Configuration;
+import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import java.io.InputStream;
 import android.webkit.WebSettings;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -21,7 +26,10 @@ import android.widget.FrameLayout;
 
 /** Golf Watch for Android: a clean window onto the Golf Watch server on your PC. */
 public class MainActivity extends Activity {
-    static final String DEFAULT_SERVER = "http://dreammachine.tail11b0a5.ts.net:8765/";
+    static final String DEFAULT_SERVER = BuildConfig.SERVER;
+    /** The app and a copy of the library are inside the APK, served from this made-up address. */
+    static final String APP_HOST = "app.golfwatch.local";
+    static final String APP_URL = "https://" + APP_HOST + "/index.html";
     private WebView web;
     private FrameLayout root;
     private View fullscreen;
@@ -52,13 +60,30 @@ public class MainActivity extends Activity {
             @Override
             public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
                 Uri u = r.getUrl();
-                String server = Uri.parse(server()).getHost();
+                String server = APP_HOST;
                 if (u.getScheme() != null && u.getScheme().startsWith("http") && u.getHost() != null
                         && !u.getHost().equals(server) && r.isForMainFrame()) {
                     startActivity(new Intent(Intent.ACTION_VIEW, u)); // YouTube links, maps etc. open outside
                     return true;
                 }
                 return false;
+            }
+
+            @Override
+            public WebResourceResponse shouldInterceptRequest(WebView v, WebResourceRequest r) {
+                Uri u = r.getUrl();
+                if (!APP_HOST.equals(u.getHost())) return null;
+                String path = u.getPath() == null || u.getPath().equals("/") ? "/index.html" : u.getPath();
+                try {
+                    InputStream in = getAssets().open("site" + path);
+                    WebResourceResponse res = new WebResourceResponse(mime(path), "utf-8", in);
+                    java.util.Map<String, String> h = new java.util.HashMap<>();
+                    h.put("Access-Control-Allow-Origin", "*");
+                    res.setResponseHeaders(h);
+                    return res;
+                } catch (Exception ex) {
+                    return new WebResourceResponse("text/plain", "utf-8", 404, "Not found", null, null);
+                }
             }
 
             @Override
@@ -83,8 +108,9 @@ public class MainActivity extends Activity {
             @Override
             public void onHideCustomView() { leaveFullscreen(); }
         });
+        CookieManager.getInstance().setAcceptCookie(true);
         if (saved != null) web.restoreState(saved);
-        else web.loadUrl(server());
+        else web.loadUrl(start());
     }
 
     private void leaveFullscreen() {
@@ -97,7 +123,28 @@ public class MainActivity extends Activity {
         if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
     }
 
-    String server() { return prefs.getString("server", DEFAULT_SERVER); }
+    String server() {
+        String s = prefs.getString("server", DEFAULT_SERVER);
+        if (s.contains("tail11b0a5") && !DEFAULT_SERVER.contains("tail11b0a5")) s = DEFAULT_SERVER; // moved to the cloud
+        return s;
+    }
+
+    boolean isTv() {
+        UiModeManager m = (UiModeManager) getSystemService(UI_MODE_SERVICE);
+        return m != null && m.getCurrentModeType() == Configuration.UI_MODE_TYPE_TELEVISION;
+    }
+
+    String start() { return APP_URL + (isTv() ? "?tv=1" : ""); }
+
+    static String mime(String p) {
+        if (p.endsWith(".html")) return "text/html";
+        if (p.endsWith(".js")) return "application/javascript";
+        if (p.endsWith(".css")) return "text/css";
+        if (p.endsWith(".json") || p.endsWith(".webmanifest")) return "application/json";
+        if (p.endsWith(".svg")) return "image/svg+xml";
+        if (p.endsWith(".png")) return "image/png";
+        return "application/octet-stream";
+    }
 
     /** Lets the offline page change the server address and try again. */
     class Bridge {
@@ -109,7 +156,7 @@ public class MainActivity extends Activity {
             if (!u.endsWith("/")) u = u + "/";
             prefs.edit().putString("server", u).apply();
             final String go = u;
-            runOnUiThread(() -> web.loadUrl(go));
+            runOnUiThread(() -> web.loadUrl(go + (isTv() ? "?tv=1" : "")));
         }
 
         @JavascriptInterface
@@ -127,7 +174,7 @@ public class MainActivity extends Activity {
     protected void onSaveInstanceState(Bundle out) { super.onSaveInstanceState(out); web.saveState(out); }
 
     @Override
-    protected void onPause() { super.onPause(); web.onPause(); }
+    protected void onPause() { super.onPause(); web.onPause(); CookieManager.getInstance().flush(); }
 
     @Override
     protected void onResume() { super.onResume(); web.onResume(); }

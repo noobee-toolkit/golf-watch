@@ -17,6 +17,10 @@ from .models import (Channel, Grouping, GroupingVideo, Person, Result, ReviewIte
 from .spoilers import mask_title
 
 app = FastAPI(title="Golf Watch")
+from . import auth as _auth  # noqa: E402
+
+app.middleware("http")(_auth.middleware)
+app.include_router(_auth.router)
 WEB = Path(__file__).resolve().parent.parent / "web"
 
 
@@ -36,6 +40,8 @@ def _video_card(s, v: Video, ws: WatchState | None, spoiler_free: bool) -> dict:
                  "part": gv.position + 1, "of": len(g.items), "label": gv.label}
     return {
         "id": v.id, "title": mask_title(v.title) if hide else v.title, "masked": hide and mask_title(v.title) != v.title,
+        "title_raw": v.title, "title_masked": mask_title(v.title),
+        "uni": v.channel.universe_id if v.channel else None, "ch_group": v.channel.group if v.channel else None,
         "channel": v.channel_name, "published": v.published.isoformat() if v.published else None,
         "duration_s": v.duration_s, "kind": v.kind, "kind_label": KINDS.get(v.kind, v.kind),
         "thumb": _thumb(v.id), "blur_thumb": hide,
@@ -75,6 +81,25 @@ def put_settings(body: SettingsIn):
         for k, v in body.model_dump(exclude_none=True).items():
             db.set_setting(s, k, v)
     return get_settings()
+
+
+class KeyIn(BaseModel):
+    key: str
+
+
+@app.get("/api/admin/youtube-key")
+def yt_key_status():
+    from . import config
+    with db.session() as s:
+        k = config.YOUTUBE_API_KEY or db.get_setting(s, "youtube_api_key") or ""
+    return {"set": bool(k), "ends": k[-4:] if k else None}
+
+
+@app.put("/api/admin/youtube-key")
+def yt_key_set(body: KeyIn):
+    with db.session() as s:
+        db.set_setting(s, "youtube_api_key", body.key.strip())
+    return yt_key_status()
 
 
 @app.get("/api/kinds")

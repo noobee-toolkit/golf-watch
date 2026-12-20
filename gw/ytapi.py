@@ -20,9 +20,10 @@ class QuotaError(RuntimeError):
 
 
 def _get(client: httpx.Client, path: str, **params) -> dict:
-    if not config.YOUTUBE_API_KEY:
-        raise RuntimeError("Set YOUTUBE_API_KEY in .env (the golf-watch-fetcher key)")
-    r = client.get(f"{API}/{path}", params={**params, "key": config.YOUTUBE_API_KEY})
+    key = config.YOUTUBE_API_KEY or _db_key()
+    if not key:
+        raise RuntimeError("Add the YouTube API key in Settings (or YOUTUBE_API_KEY in .env)")
+    r = client.get(f"{API}/{path}", params={**params, "key": key})
     if r.status_code == 403 and "quota" in r.text.lower():
         raise QuotaError(r.text)
     r.raise_for_status()
@@ -89,3 +90,9 @@ def details(client: httpx.Client, video_ids: list[str]) -> dict[str, dict]:
             out[it["id"]] = {"duration_s": parse_duration(it["contentDetails"].get("duration", "")),
                              "description": it["snippet"].get("description")}
     return out
+
+
+def _db_key() -> str:
+    from . import db
+    with db.session() as s:
+        return db.get_setting(s, "youtube_api_key") or ""

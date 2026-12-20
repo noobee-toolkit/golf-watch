@@ -50,6 +50,8 @@ class Video(Base):
     fmt: Mapped[str | None] = mapped_column(String(64))  # game format (stroke, match, scramble...)
     course_id: Mapped[int | None] = mapped_column(ForeignKey("course.id"))
     is_short: Mapped[bool] = mapped_column(Boolean, default=False)
+    views: Mapped[int | None] = mapped_column(Integer)
+    tags: Mapped[list | None] = mapped_column(JSON)
     extracted_at: Mapped[datetime | None] = mapped_column(DateTime)
     channel: Mapped[Channel | None] = relationship()
     people: Mapped[list["VideoPerson"]] = relationship(back_populates="video", cascade="all, delete-orphan")
@@ -248,3 +250,20 @@ class OfflineCopy(Base):
     path: Mapped[str] = mapped_column(Text)
     bytes: Mapped[int | None] = mapped_column(Integer)
     added: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+
+class Device(Base):
+    """A phone, PC or TV signed in to this Golf Watch. Only a hash of its token is kept."""
+    __tablename__ = "device"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    name: Mapped[str] = mapped_column(String(120), default="Device")
+    created: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+    last_seen: Mapped[datetime | None] = mapped_column(DateTime)
+
+
+class PairCode(Base):
+    """A short code shown on a signed-in device so a new device can join (valid 10 minutes)."""
+    __tablename__ = "pair_code"
+    code: Mapped[str] = mapped_column(String(12), primary_key=True)
+    expires: Mapped[datetime] = mapped_column(DateTime)

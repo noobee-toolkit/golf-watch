@@ -3,6 +3,9 @@
   init                      create the database
   seed                      load seeds/seed.json (players, universes)
   import-research FILE      load the research set (golfwatch_research_2026-12-19.json)
+  catalogue-plan            write data/import/plan.json for tools/catalogue_pull.py
+  catalogue-load FILE       load a catalogue pull (full back catalogues)
+  competitions              rebuild competitions: seasons, events, episodes
   resolve-channels          turn imported channel names into YouTube channel ids (Data API)
   fetch                     latest uploads from channel feeds (free)
   backfill                  back catalogues via the Data API
@@ -56,6 +59,18 @@ def main(argv: list[str]) -> int:
     elif cmd == "resolve-channels":
         with db.session() as s:
             print(pipeline.resolve_channels(s))
+    elif cmd == "catalogue-plan":
+        from . import catalogue
+        with db.session() as s:
+            print(catalogue.write_plan(s))
+    elif cmd == "catalogue-load":
+        from . import catalogue
+        with db.session() as s:
+            print(catalogue.load(s, Path(args[0])))
+    elif cmd == "competitions":
+        from . import series
+        with db.session() as s:
+            print(series.build(s))
     elif cmd == "fetch":
         with db.session() as s:
             print("new videos:", pipeline.fetch_feeds(s))
@@ -97,7 +112,9 @@ def main(argv: list[str]) -> int:
                 people = list(s.scalars(select(Person)))
                 print("videos with players:", sum(bool(tag_video(s, v, people)) for v in s.scalars(select(Video))))
                 s.flush(); print("multi-part:", stitch.save_multiparts(s)); s.flush()
-                print("storylines proposed:", stitch.propose_storylines(s))
+                print("storylines proposed:", stitch.propose_storylines(s)); s.flush()
+                from . import series
+                print("competitions:", series.build(s))
     elif cmd == "extract":
         from .extract import extract_video
         n = int(args[0]) if args else 10
@@ -150,6 +167,9 @@ def main(argv: list[str]) -> int:
                         logging.exception("%s failed: %s", job, e)
                     last[job] = now
             time.sleep(30)
+    elif cmd == "export":
+        from . import export
+        print(export.build(argv[1] if len(argv) > 1 else "site"))
     elif cmd == "serve":
         import uvicorn
         uvicorn.run("gw.api:app", host="0.0.0.0", port=8765)

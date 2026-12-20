@@ -15,7 +15,12 @@ Function Up()
   On Error GoTo 0
 End Function
 
-If Not Up() Then
+Dim url, cloud
+url = "http://localhost:8765/"
+cloud = fso.GetParentFolderName(WScript.ScriptFullName) & "\server.txt"
+If fso.FileExists(cloud) Then
+  url = Trim(fso.OpenTextFile(cloud).ReadLine())
+ElseIf Not Up() Then
   sh.CurrentDirectory = root
   sh.Run """" & root & "\.venv\Scripts\python.exe"" -m gw serve", 7, False
   sh.Run """" & root & "\.venv\Scripts\python.exe"" -m gw worker", 7, False
@@ -28,7 +33,7 @@ End If
 edge = sh.ExpandEnvironmentStrings("%ProgramFiles(x86)%") & "\Microsoft\Edge\Application\msedge.exe"
 If Not fso.FileExists(edge) Then edge = sh.ExpandEnvironmentStrings("%ProgramFiles%") & "\Microsoft\Edge\Application\msedge.exe"
 If fso.FileExists(edge) Then
-  sh.Run """" & edge & """ --app=http://localhost:8765/ --window-size=1440,920 --user-data-dir=""" & root & "\data\desktop-profile""", 1, False
+  sh.Run """" & edge & """ --app=" & url & " --window-size=1440,920 --user-data-dir=""" & root & "\data\desktop-profile""", 1, False
 Else
-  sh.Run "http://localhost:8765/", 1, False
+  sh.Run url, 1, False
 End If

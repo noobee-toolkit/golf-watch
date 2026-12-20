@@ -7,19 +7,28 @@ android {
         applicationId "app.golfwatch"
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName "1.0.0"
+        versionCode 3
+        versionName "1.2.0"
+        buildConfigField "String", "SERVER", "\"" + (project.findProperty("gwServer") ?: "https://noobee-toolkit.github.io/golf-watch/") + "\""
     }
+    // The signing key lives outside the repo, in ../golf-watch-private next to this project (never on GitHub).
+    def keyDir = file(System.getenv("GW_KEY_DIR") ?: "${rootDir}/../../golf-watch-private")
+    def keyProps = new Properties()
+    if (new File(keyDir, "keystore.properties").exists()) keyProps.load(new FileInputStream(new File(keyDir, "keystore.properties")))
     signingConfigs {
         release {
-            storeFile file("../golfwatch.keystore")
-            storePassword "golfwatch"
-            keyAlias "golfwatch"
-            keyPassword "golfwatch"
+            if (keyProps["password"]) {
+                storeFile new File(keyDir, keyProps["storeFile"])
+                storePassword keyProps["password"]
+                keyAlias "golfwatch"
+                keyPassword keyProps["password"]
+            }
         }
     }
     buildTypes {
         release { minifyEnabled false; signingConfig signingConfigs.release }
     }
+    buildFeatures { buildConfig true }
+    androidResources { noCompress += [] }
     compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
 }

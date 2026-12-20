@@ -3,6 +3,7 @@ video is connected to. Every entity comes with its skin so the app can colour ea
 from __future__ import annotations
 
 import itertools
+import re
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta
 
@@ -87,7 +88,7 @@ def home():
     from .api import feed
     with db.session() as s:
         hp = _home_people(s)
-        f = feed(limit=40)
+        f = feed(limit=int(__import__('os').environ.get('GW_HOME_LIMIT', '40')))
         ids = [c["id"] for c in f["items"]]
         vids = {v.id: v for v in _videos(s, ids)}
         items = cards(s, [vids[i] for i in ids if i in vids], hp)
@@ -103,7 +104,7 @@ def home():
                                                                           WatchState.finished.is_(True)))}
             new = [v for v in vids_g if v.id not in fin]
             last = max((v.published or datetime.min for v in vids_g), default=datetime.min)
-            stories.append({"id": g.id, "name": g.name, "people": [_person_card(n) for n in names],
+            stories.append({"id": g.id, "name": g.name, "people": [_person_card(n) for n in names], "video_ids": [v.id for v in vids_g],
                             "meetings": len(vids_g), "channels": len(chans), "new": len(new), "last": last.isoformat(),
                             "skin": skins.person(names[0]) if names else skins.SERIES})
         stories.sort(key=lambda x: (-x["new"], x["last"]), reverse=False)
@@ -129,7 +130,7 @@ def home():
             c["mark"] = "\n".join(skins.initials(n) for n in _pair_names(g))
             c["skin"] = c["skin"]
             hero.append(c)
-        creator = [c for c in items if c["kind"] not in ("tour", "lesson", "gear", "podcast", "other")]
+        creator = [c for c in items if c["kind"] not in ("tour", "lesson", "gear", "podcast", "other") and c.get("ch_group") in (None, "creator")]
         def rank(c):
             return (-(len(c["people"]) >= 2), -(c["kind"] in ("event_episode", "multipart")), -(c["kind"] == "break_x"),
                     -(c["kind"] == "match"), -(bool(c["people"])))
@@ -168,13 +169,19 @@ def explore():
             series.append({"key": f"u{u.id}", "label": u.name, "videos": n, "type": "universe", "href": f"#/universe/{u.id}",
                            "skin": skins.universe(u.name), "ab": "".join(w[0] for w in u.name.split() if w[0].isalnum())[:3].upper(),
                            "blurb": "Universe" + ("" if u.enabled else " · switched off")})
+        for g in s.scalars(select(Grouping).where(Grouping.kind == "competition")):
+            c = _comp_summary(s, g)
+            if c["episodes"]:
+                series.append({"key": f"c{g.id}", "label": g.name, "videos": c["episodes"], "type": "competition",
+                               "href": f"#/competition/{g.id}", "skin": c["skin"], "ab": c["ab"],
+                               "blurb": f"{c['seasons']} season{'s' if c['seasons'] != 1 else ''} · {c['episodes']} episodes · {len(c['channels'])} channels"})
         for g in s.scalars(select(Grouping).where(Grouping.kind == "storyline")):
             names = _pair_names(g)
             series.append({"key": f"g{g.id}", "label": g.name, "videos": len(g.items), "type": "found",
                            "href": f"#/group/{g.id}", "skin": skins.person(names[0]) if names else skins.SERIES,
                            "ab": "-".join(skins.initials(n)[0] for n in names) or "S",
                            "blurb": f"{len(g.items)} shared videos · {len({i.video.channel_name for i in g.items})} channels"})
-        series.sort(key=lambda x: (["format", "universe", "series", "found"].index(x["type"]), -x["videos"]))
+        series.sort(key=lambda x: (["competition", "universe", "format", "series", "found"].index(x["type"]), -x["videos"]))
         courses = facets.courses_summary(s)
         for c in courses:
             c["skin"] = skins.COURSES[c["type"]]
@@ -229,8 +236,9 @@ def universe(uid: int):
                               .order_by(Video.published.desc().nulls_last()).limit(80)))
         hp = _home_people(s)
         finales = [v for v in vids if "final" in v.title.lower()]
+        comps = [_comp_summary(s, g) for g in s.scalars(select(Grouping).where(Grouping.kind == "competition", Grouping.universe_id == uid))]
         return {"id": u.id, "name": u.name, "enabled": u.enabled, "skin": skins.universe(u.name),
-                "channels": [c.name for c in chans], "finales": cards(s, finales[:6], hp), "items": cards(s, vids, hp)}
+                "competitions": [c for c in comps if c["episodes"]], "channels": [c.name for c in chans], "finales": cards(s, finales[:6], hp), "items": cards(s, vids, hp)}
 
 
 # ---------- courses ----------
@@ -303,8 +311,25 @@ def connected(vid: str):
             raise HTTPException(404)
         out = []
         gv = list(s.scalars(select(GroupingVideo).where(GroupingVideo.video_id == vid)))
+        nxt = None
         for x in gv:
             g = x.grouping
+            if g.kind == "season":
+                top = s.get(Grouping, g.parent_id)
+                mains = [i for i in g.items if i.role == "part_of"]
+                me = next((i for i in g.items if i.video_id == vid), None)
+                if x.role in ("part_of", "also_on"):
+                    after = [i for i in mains if i.position > me.position]
+                    if after:
+                        nxt = {"id": after[0].video_id, "label": after[0].label, "competition": top.name}
+                    out.append({"k": "COMPETITION", "v": top.name, "sub": f"{g.name.split(' · ')[0]} · {x.label}" + (" · alt upload" if x.role == "also_on" else ""),
+                                "href": f"#/competition/{top.id}?s={g.id}", "skin": _comp_skin(top, s)})
+                else:
+                    out.append({"k": "COMPETITION", "v": top.name, "sub": "behind the scenes and reactions",
+                                "href": f"#/competition/{top.id}?s={g.id}", "skin": _comp_skin(top, s)})
+                continue
+            if g.kind == "competition":
+                continue
             if g.kind == "storyline":
                 out.append({"k": "RIVALRY", "v": g.name.replace(" vs ", " · "), "sub": f"{len(g.items)} shared videos",
                             "href": f"#/group/{g.id}", "skin": skins.person(_pair_names(g)[0]) if _pair_names(g) else skins.SERIES})
@@ -332,10 +357,10 @@ def connected(vid: str):
         for p in ppl[:4]:
             out.append({"k": "PLAYER", "v": p.name, "sub": "all their videos", "href": f"#/person/{p.id}", "skin": skins.person(p.name),
                         "ini": skins.initials(p.name)})
-        order = ["PARTS", "SERIES", "RIVALRY", "FORMAT", "STAKES", "COURSE", "GEAR SEEN", "PLAYER"]
+        order = ["COMPETITION", "PARTS", "SERIES", "RIVALRY", "FORMAT", "STAKES", "COURSE", "GEAR SEEN", "PLAYER"]
         out.sort(key=lambda x: order.index(x["k"]))
         hp = _home_people(s)
-        return {"skin": skins.for_video(v.channel_name, v.kind, [p.name for p in ppl], hp), "items": out}
+        return {"skin": skins.for_video(v.channel_name, v.kind, [p.name for p in ppl], hp), "items": out, "next": nxt}
 
 
 # ---------- players ----------
@@ -398,3 +423,71 @@ def feed2(kind: str | None = None, region: str | None = None, limit: int = 60):
         ids = [c["id"] for c in f["items"]]
         vm = {v.id: v for v in _videos(s, ids)}
         return {"items": cards(s, [vm[i] for i in ids if i in vm])}
+
+
+# ---------- competitions: seasons -> events -> episodes, from every channel ----------
+
+def _comp_skin(g: Grouping, s) -> dict:
+    if g.universe_id:
+        u = s.get(Universe, g.universe_id)
+        if u:
+            return skins.universe(u.name)
+    return skins.SERIES
+
+
+def _comp_summary(s, g: Grouping) -> dict:
+    from . import series
+    seasons = list(s.scalars(select(Grouping).where(Grouping.parent_id == g.id).order_by(Grouping.id)))
+    eps = [i for sg in seasons for i in sg.items if i.role == "part_of"]
+    extras = sum(1 for sg in seasons for i in sg.items if i.role == "related_to")
+    chans = {i.video.channel_name for sg in seasons for i in sg.items if i.role in ("part_of", "also_on")}
+    comp = next((c for c in series.COMPETITIONS if c.name == g.name), None)
+    latest = max((i.video.published for i in eps if i.video.published), default=None)
+    ids = [i.video_id for i in eps]
+    done = set(s.scalars(select(WatchState.video_id).where(WatchState.video_id.in_(ids), WatchState.finished.is_(True)))) if ids else set()
+    return {"episode_ids": ids, "new": sum(1 for i in ids if i not in done), "last_season": seasons[-1].name if seasons else "",
+            "id": g.id, "name": g.name, "blurb": comp.blurb if comp else "", "seasons": len(seasons), "episodes": len(eps),
+            "extras": extras, "channels": sorted(chans), "skin": _comp_skin(g, s), "universe_id": g.universe_id,
+            "latest": latest.isoformat() if latest else None,
+            "ab": "".join(w[0] for w in re.sub(r"\(.*?\)", "", g.name).split() if w[0].isalnum())[:3].upper()}
+
+
+@router.get("/api/competitions")
+def competitions():
+    with db.session() as s:
+        out = [_comp_summary(s, g) for g in s.scalars(select(Grouping).where(Grouping.kind == "competition"))]
+        out = [c for c in out if c["episodes"]]
+        out.sort(key=lambda c: c["latest"] or "", reverse=True)
+        return out
+
+
+@router.get("/api/competition/{gid}")
+def competition(gid: int):
+    with db.session() as s:
+        g = s.get(Grouping, gid)
+        if not g or g.kind != "competition":
+            raise HTTPException(404)
+        hp = _home_people(s)
+        head = _comp_summary(s, g)
+        seasons = []
+        for sg in s.scalars(select(Grouping).where(Grouping.parent_id == g.id).order_by(Grouping.id)):
+            mains = [i for i in sg.items if i.role == "part_of"]
+            alts = defaultdict(list)
+            for i in sg.items:
+                if i.role == "also_on":
+                    alts[i.position].append({"id": i.video_id, "channel": i.video.channel_name})
+            mc = {c["id"]: c for c in cards(s, [i.video for i in mains], hp)}
+            events: dict[str, list] = {}
+            for i in mains:
+                ev, _, ep = (i.label or "").rpartition(" · ")
+                events.setdefault(ev, []).append({"label": ep or i.label, "card": mc[i.video_id], "also_on": alts.get(i.position, [])})
+            ev_list = []
+            for name, rows in events.items():
+                nums = sorted(int(m.group(1)) for r in rows if (m := re.match(r"Episode (\d+)", r["label"])))
+                missing = [f"Episode {n}" for n in range(1, (nums[-1] if nums else 0) + 1) if n not in nums]
+                ev_list.append({"name": name, "episodes": rows, "missing": missing})
+            ex = [i.video for i in sg.items if i.role == "related_to"]
+            ex.sort(key=lambda v: v.published or datetime.min, reverse=True)
+            seasons.append({"id": sg.id, "name": sg.name, "events": ev_list, "extras": cards(s, ex[:60], hp),
+                            "episodes": len(mains)})
+        return {**head, "season_list": seasons}

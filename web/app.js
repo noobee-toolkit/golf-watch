@@ -3,8 +3,10 @@ const $ = (sel, el = document) => el.querySelector(sel);
 const app = $("#app");
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const api = async (path, opts = {}) => {
-  const r = await fetch("/api" + path, { headers: { "content-type": "application/json" }, ...opts });
-  if (!r.ok) throw new Error(`${r.status} ${path}`);
+  if (window.GW_STATIC) return window.GW_STATIC_API(path, opts);
+  const r = await fetch("/api" + path, { headers: { "content-type": "application/json" }, credentials: "same-origin", ...opts });
+  if (r.status === 401 && !path.startsWith("/auth/")) { window.GW_SIGNIN?.(); throw new Error("signin"); }
+  if (!r.ok) { let m = ""; try { m = (await r.json()).detail || ""; } catch { /* not json */ } throw new Error(m || `${r.status} ${path}`); }
   return r.json();
 };
 const hms = (s) => {
@@ -150,6 +152,7 @@ async function watch(id) {
       ${local ? `<button data-focus id="fb" class="btn">◀ frame</button><button data-focus id="ff" class="btn">frame ▶</button>
         <select id="rate" data-focus><option value="1">1×</option><option value="0.5">½×</option><option value="0.25">¼×</option><option value="0.1">0.1×</option></select>` : ""}
       ${pl && plIndex + 1 < pl.items.length ? `<button data-focus id="next" class="btn ac">Next in playlist</button>` : ""}
+      ${!pl && cx.next ? `<button data-focus id="nextep" class="btn ac">Next: ${esc(cx.next.label)}</button>` : ""}
       <button data-focus id="done" class="btn">Mark watched</button>
       <button data-focus id="hide" class="btn">Not interested</button>
     </div>
@@ -200,7 +203,12 @@ async function watch(id) {
   }
   function nextInPlaylist() {
     if (pl && plIndex + 1 < pl.items.length) location.hash = `#/watch/${pl.items[plIndex + 1].video_id}?pl=${pl.id}&i=${plIndex + 1}`;
+    else if (!pl && cx.next && localStorage.getItem("gw.autoNext") !== "0") {
+      toast(`Up next: ${cx.next.competition} · ${cx.next.label}`);
+      setTimeout(() => { if (location.hash.startsWith(`#/watch/${id}`)) location.hash = `#/watch/${cx.next.id}`; }, 6000);
+    }
   }
+  $("#nextep")?.addEventListener("click", () => { location.hash = `#/watch/${cx.next.id}`; });
   const tick = setInterval(() => {
     const t = P.time(), skip = skipSet();
     if (!t) return;
@@ -306,12 +314,34 @@ async function settings() {
     <div class="toggle"><span>Prefer offline copies when saved</span><button class="chip ${localStorage.getItem("gw.preferOffline") !== "0" ? "on" : ""}" id="poff" data-focus>${localStorage.getItem("gw.preferOffline") !== "0" ? "On" : "Off"}</button></div>
     <div class="toggle"><span>TV layout on this device</span><button class="chip ${TV ? "on" : ""}" id="tv" data-focus>${TV ? "On" : "Off"}</button></div></div>
     <h2>Universes</h2><div class="panel">${us.map((u) => `<div class="toggle"><span>${esc(u.name)}</span><button class="chip ${u.enabled ? "on" : ""}" data-u="${u.id}" data-focus>${u.enabled ? "Shown" : "Hidden"}</button></div>`).join("") || "<span class='muted'>Run python -m gw seed</span>"}</div>
+    <h2 style="margin-top:22px">YouTube</h2><div class="panel" id="ytk"></div>
+    <h2 style="margin-top:22px">Devices</h2><div class="panel" id="devs"><span class="muted small">Loading…</span></div>
     <p class="muted small">Video plays in YouTube's own player. YouTube's own ads only go away with YouTube Premium; sponsor reads are skipped using SponsorBlock.</p></div>`;
   app.querySelectorAll("[data-key]").forEach((b) => b.onclick = async () => { await api("/settings", { method: "PUT", body: JSON.stringify({ [b.dataset.key]: !b.classList.contains("on") }) }); settings(); });
   app.querySelectorAll("[data-u]").forEach((b) => b.onclick = async () => { await api(`/universes/${b.dataset.u}?enabled=${!b.classList.contains("on")}`, { method: "PUT" }); settings(); });
   $("#blur").onclick = () => { localStorage.setItem("gw.blurThumbs", localStorage.getItem("gw.blurThumbs") === "1" ? "0" : "1"); settings(); };
   $("#poff").onclick = () => { localStorage.setItem("gw.preferOffline", localStorage.getItem("gw.preferOffline") === "0" ? "1" : "0"); settings(); };
-  $("#tv").onclick = () => { location.href = "/?tv=" + (TV ? "0" : "1"); };
+  $("#tv").onclick = () => { location.href = "./?tv=" + (TV ? "0" : "1"); };
+  if (window.GW_STATIC) {
+    $("#ytk").innerHTML = `<span class="muted small">New videos, sponsor skips and categories are added by GitHub every hour. Library last updated ${ago(await window.GW_LIBRARY_BUILT()) || "recently"}.</span>`;
+    $("#devs").innerHTML = `<span class="muted small">Nothing to sign in to. What you've watched, where you stopped and these settings are kept on this device.</span>`;
+    return;
+  }
+  const yk = await api("/admin/youtube-key");
+  $("#ytk").innerHTML = `<div class="toggle"><span>YouTube API key<br><span class="muted small">${yk.set ? `Set, ends …${esc(yk.ends)}` : "Not set: new videos arrive without lengths until it is"}</span></span></div>
+    <div style="display:flex;gap:8px;margin-top:8px"><input id="ykey" type="password" autocomplete="off" data-focus placeholder="Paste the key" style="flex:1;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--bg);padding:0 12px"><button class="btn ac" id="ysave" data-focus>Save</button></div>`;
+  $("#ysave").onclick = async () => { const k = $("#ykey").value.trim(); if (!k) return; await api("/admin/youtube-key", { method: "PUT", body: JSON.stringify({ key: k }) }); toast("Key saved"); settings(); };
+  const st = await api("/auth/status");
+  if (!st.required) { $("#devs").innerHTML = `<span class="muted small">This Golf Watch is only on your home network, so devices don't need to sign in.</span>`; return; }
+  const drawDevs = async () => {
+    const ds = await api("/auth/devices");
+    $("#devs").innerHTML = `${ds.map((d) => `<div class="toggle"><span><b>${esc(d.name)}</b>${st.device?.id === d.id ? " <span class='muted small'>(this one)</span>" : ""}<br><span class="muted small">added ${ago(d.created)}${d.last_seen ? ` · last used ${ago(d.last_seen)}` : ""}</span></span>
+      ${st.device?.id === d.id ? "" : `<button class="chip" data-rm="${d.id}" data-focus>Remove</button>`}</div>`).join("")}
+      <div class="toggle"><span>Add a phone, PC or TV<br><span class="muted small">Open Golf Watch there and type the code</span></span><button class="btn ac" id="addcode" data-focus>Show a code</button></div><div id="codebox"></div>`;
+    app.querySelectorAll("[data-rm]").forEach((b) => b.onclick = async () => { await api(`/auth/devices/${b.dataset.rm}`, { method: "DELETE" }); drawDevs(); });
+    $("#addcode").onclick = async () => { const c = await api("/auth/code", { method: "POST" }); $("#codebox").innerHTML = `<div class="display" style="font-size:56px;letter-spacing:6px;text-align:center;margin:10px 0">${c.code.slice(0, 3)} ${c.code.slice(3)}</div><p class="muted small" style="text-align:center">Works once, for ${c.minutes} minutes.</p>`; };
+  };
+  drawDevs();
 }
 
 async function updateReviewCount() {
@@ -338,10 +368,12 @@ async function route() {
     else if (page === "review") await review();
     else if (page === "settings") await settings();
     else await window.GW_ROUTES.home();
-  } catch (e) { app.innerHTML = `<p class="muted">Couldn't load: ${esc(e.message)}. Is the server running?</p>`; }
+  } catch (e) { if (e.message !== "signin") app.innerHTML = `<div class="wrap page"><div class="empty">Couldn't load: ${esc(e.message)}.<br>Check your internet connection, then pull down or reopen to try again.</div></div>`; }
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
 // wait for app2.js (library pages) before the first render
 window.addEventListener("DOMContentLoaded", () => { route(); updateReviewCount(); });
-if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+if ("serviceWorker" in navigator && !window.GW_APP) navigator.serviceWorker.register(window.GW_STATIC ? "sw.js" : "/sw.js").catch(() => {});
+
+window.addEventListener("scroll", () => document.body.classList.toggle("scrolled", window.scrollY > 40), { passive: true });
